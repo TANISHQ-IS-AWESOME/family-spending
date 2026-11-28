@@ -41,7 +41,7 @@ async function save(sub: Stripe.Subscription, hint?: string | null) {
     .select("status, source, current_period_end, stripe_subscription_id").eq("user_id", uid).maybeSingle();
   if (cur && status === "canceled") {
     // a gift or a Pro code outlasts an ended subscription
-    const giftLive = (cur.source === "code" || cur.source === "grant") && cur.status === "active" &&
+    const giftLive = ["code", "grant", "apple", "google"].includes(cur.source || "") && ["active", "past_due"].includes(cur.status) &&
       (!cur.current_period_end || new Date(cur.current_period_end) > new Date());
     // an old subscription ending must not cancel a newer one
     const older = cur.source === "stripe" && cur.stripe_subscription_id && cur.stripe_subscription_id !== sub.id;
@@ -62,6 +62,8 @@ async function save(sub: Stripe.Subscription, hint?: string | null) {
   };
   const r = await admin.from("sp_entitlements").upsert(row, { onConflict: "user_id" });
   if (r.error) throw r.error;
+  // referral months: banked while the plan renews, started once it stops
+  await admin.rpc("sp_settle_bonus", { p_uid: uid });
 }
 
 Deno.serve(async (req) => {

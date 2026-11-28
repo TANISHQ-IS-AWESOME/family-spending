@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
 <script>try{var a=localStorage.getItem('tilly-accent');if(a&&a!=='gold'&&a!=='blue')document.documentElement.setAttribute('data-accent',a);}catch(e){}</script>
-<link rel="stylesheet" href="app.css?v=202611252313">
+<link rel="stylesheet" href="app.css?v=202611281925">
 </head>
 <body>
 
@@ -51,6 +51,7 @@
     </div>
 
     <form class="auth-card" id="auth-form" novalidate>
+      <p class="invite-note" id="auth-invite" hidden><span data-ic="gift"></span><span><b>A friend invited you.</b> Create your account and you'll both get a month of Tilly Pro free.</span></p>
       <div class="seg wide" role="tablist" aria-label="Sign in or create an account">
         <button type="button" role="tab" id="mode-in" aria-selected="true">Sign in</button>
         <button type="button" role="tab" id="mode-up" aria-selected="false">Create account</button>
@@ -100,10 +101,21 @@
         </article>
       </div>
       <footer class="auth-foot">
-        <nav aria-label="About Tilly"><a href="terms.html" data-doc="terms">Terms</a><a href="privacy.html" data-doc="privacy">Privacy</a><button type="button" class="linkish" data-open="sheet-help">Help</button></nav>
+        <nav aria-label="About Tilly"><button type="button" class="linkish web-only" id="auth-getapp">Get the app</button><a href="terms.html" data-doc="terms">Terms</a><a href="privacy.html" data-doc="privacy">Privacy</a><button type="button" class="linkish" data-open="sheet-help">Help</button></nav>
         <span>© 2026 Tilly</span>
       </footer>
     </section>
+  </div>
+</section>
+
+<!-- ============ BACK TO THE APP (after checkout in the phone app) ============ -->
+<section class="handoff" id="handoff" hidden>
+  <div class="handoff-card">
+    <div class="brand big"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></div>
+    <h1 id="handoff-title">Payment done</h1>
+    <p id="handoff-text">Head back to the Tilly app.</p>
+    <a class="btn primary" id="handoff-btn" href="tilly://pro/success">Back to Tilly</a>
+    <p class="fine">If nothing happens, close this page and open Tilly.</p>
   </div>
 </section>
 
@@ -281,12 +293,15 @@
     <p class="status ok" id="pro-ok" aria-live="polite"></p>
     <button class="btn primary" type="button" id="pro-trial">Start 14-day free trial</button>
     <button class="btn ghost" type="button" id="pro-buy">Subscribe</button>
+    <button class="text-btn center" type="button" id="pro-web" hidden>Or pay on the web with Apple Pay or a card</button>
     <p class="note center" id="pro-soon" hidden></p>
     <button class="text-btn center" type="button" id="pro-code-toggle">Have a code?</button>
     <div class="code-redeem" id="pro-code-row" hidden>
       <input class="input mono" id="pro-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TILLY-XXXX-XXXX-XXXX" maxlength="40" aria-label="Pro code">
       <button class="btn primary small" type="button" id="pro-redeem">Redeem</button>
     </div>
+    <button class="pro-invite" type="button" id="pro-invite"><span class="pi-ic" data-ic="gift"></span><span><b>Get Pro free with invites</b><small>You and each friend who joins get a month free.</small></span></button>
+    <button class="text-btn center" type="button" id="pro-restore" hidden>Restore purchases</button>
     <p class="fine" id="pro-fine">The free trial ends by itself and never charges you. Paid plans renew automatically until you cancel, and you can cancel any time in Settings. By continuing, you agree to the <a href="terms.html" data-doc="terms">Terms of Service</a> and <a href="privacy.html" data-doc="privacy">Privacy Policy</a>.</p>
   </div>
 </div>
@@ -373,11 +388,15 @@
       <details><summary>How does Tilly find ways to save?</summary><p>Tilly looks at your last few months of receipts for fees, subscriptions, categories running higher than usual and stores that charge more for the same item. Each tip says how its saving was worked out. Savings are estimates, not promises.</p></details>
       <details><summary>How do subscriptions work?</summary><p>Add a subscription in Plan, then Subscriptions, with its price and how often it renews. Tilly adds each charge to Receipts on its date and shows what's coming up.</p></details>
       <details><summary>What comes with Tilly Pro?</summary><p>The cheaper-store finder, price-rise alerts and price tracker, budgets for every category and person, unlimited profiles and goals, monthly PDF reports and Pro colors. You can try it free for 14 days without a card.</p></details>
-      <details><summary>How do I cancel Pro?</summary><p>If you pay for Pro, go to Settings, then Tilly Pro, then Manage subscription, and cancel any time. You keep Pro until the end of the period you paid for. The free trial ends by itself and never charges you.</p></details>
+      <details><summary>How can I pay for Pro?</summary><p>On the website, and in the Android app from our site, you can pay with Apple Pay, Google Pay or any credit or debit card through Stripe's secure checkout. In the iPhone and iPad app, you subscribe through the App Store, and in the Android app from Google Play, through Google Play. Pro works on every device you sign in to, wherever you bought it.</p></details>
+      <details><summary>How do I cancel Pro?</summary><p>If you pay on the website, go to Settings, then Tilly Pro, then Manage subscription, and cancel any time. If you subscribed in the App Store, cancel in your iPhone's Settings: tap your name, then Subscriptions. If you subscribed in Google Play, cancel in Google Play under Payments &amp; subscriptions. You keep Pro until the end of the period you paid for. Tilly's own free trial ends by itself and never charges you.</p></details>
+      <details><summary>I got a new phone. How do I get Pro back?</summary><p>Just sign in. Pro belongs to your Tilly account, so it's on every device you sign in to. If you subscribed in the App Store or Google Play with a different Tilly account, open Tilly Pro and tap Restore purchases to move the subscription to the account you're using now.</p></details>
+      <details><summary>How do invites work?</summary><p>In Settings, share your invite link or code. A friend who joins with it gets a month of Pro free right away. Once they've added 3 receipts of their own, you get a month free too, up to 12 months. If you already pay for Pro, your free months are saved and start if your plan ends. New accounts can also type a friend's code in Settings during their first two weeks.</p></details>
       <details><summary>Does Tilly work offline?</summary><p>Yes. Your data is kept on your device too, so you can look at it and add receipts without a connection. Changes sync when you're back online.</p></details>
       <details><summary>How do I get my data out?</summary><p>In Settings, under Your data, you can download every receipt as a spreadsheet file or a full backup of your account.</p></details>
       <details><summary>I forgot my password</summary><p>On the sign-in screen, tap Forgot your password? to get a reset link by email, or use the recovery code you saved when you made your account.</p></details>
-      <details><summary>How do I delete my account?</summary><p>Settings, then Account, then Delete account. It removes your account and everything in it for good.</p></details>
+      <details><summary>How do I delete my account?</summary><p>Settings, then Account, then Delete account. It removes your account and everything in it for good, and stops a subscription you pay for on the website. An App Store or Google Play subscription has to be canceled in the store, so cancel it there first.</p></details>
+      <details><summary>Is there an app?</summary><p>Yes. On Android, download it from Settings, then Get the app. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, install it from the address bar in Chrome or Edge. Your account works on all of them.</p></details>
     </div>
     <button class="btn primary" type="button" id="help-contact"><span data-ic="mail"></span>Contact support</button>
     <p class="fine"><a href="terms.html" data-doc="terms">Terms of Service</a> · <a href="privacy.html" data-doc="privacy">Privacy Policy</a></p>
@@ -418,16 +437,39 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.2</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.3</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="gift"></span><div><strong>Give a month, get a month</strong><span>Invite friends from Settings. When one joins and adds 3 receipts, you both get a month of Pro free, up to 12 months.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="star"></span><div><strong>Pay your way</strong><span>Get Pro with Apple Pay, Google Pay or any card, or through the App Store and Google Play in the phone apps.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="phone"></span><div><strong>Tilly for Android</strong><span>Download the Android app from Settings > Get the app. Your account and receipts come with you.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="spark"></span><div><strong>Midnight and gold</strong><span>Tilly is dark all the time now: charcoal everywhere, a gold till and buttons, and green for money you could save.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="receipt"></span><div><strong>Your month prints out of the till</strong><span>Home shows your budget, ways to save and where your money went right beside the receipt. On a computer, Tilly has a sidebar and uses the whole screen.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="piggy"></span><div><strong>Ways to save</strong><span>Insights now finds fees, pricey stores and categories running high, with what each change would save.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="target"></span><div><strong>The Plan tab</strong><span>Budgets with a daily spending allowance, savings goals, and your subscriptions, in one place.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--p-violet)" data-ic="star"></span><div><strong>Tilly Pro</strong><span>Price tracker, cheaper-store finder, budgets for every category and person, reports and more. Free for 14 days.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--p-orange)" data-ic="edit"></span><div><strong>Edit receipts</strong><span>Fix a saved receipt's store, date, items or tax, and get a warning before adding one twice.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="piggy"></span><div><strong>Ways to save</strong><span>Insights finds fees, pricey stores and categories running high, with what each change would save.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
+  </div>
+</div>
+
+<!-- ============ GET THE APP ============ -->
+<div class="sheet-bg" id="sheet-getapp" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ga-title">
+    <div class="sheet-head"><h2 id="ga-title">Get the Tilly app</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <p class="note">One account works everywhere. Sign in on any device and your receipts are already there.</p>
+    <div class="ga-list" id="ga-list">
+      <div class="ga-row" id="ga-android">
+        <span class="ga-ic" data-ic="phone"></span>
+        <div><strong>Android phones and tablets</strong><span>Download the app straight from us. Your phone may ask you to allow installs from your browser first. Google Play is coming.</span>
+          <a class="btn primary small" id="ga-apk" href="#" rel="noopener">Download for Android</a></div>
+      </div>
+      <div class="ga-row" id="ga-ios">
+        <span class="ga-ic" data-ic="phone"></span>
+        <div><strong>iPhone and iPad</strong><span>Open this page in Safari, tap the Share button, then Add to Home Screen. Tilly opens full screen like any other app. The App Store version is on its way.</span></div>
+      </div>
+      <div class="ga-row" id="ga-desktop">
+        <span class="ga-ic" data-ic="home"></span>
+        <div><strong>Computers</strong><span>In Chrome or Edge, choose Install in the address bar to keep Tilly in its own window.</span>
+          <button class="btn ghost small" type="button" id="ga-install" hidden>Install Tilly</button></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -473,10 +515,11 @@
 
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="vendor/capacitor.js?v=202611252313"></script>
-<script src="vendor/qrcode.js?v=202611252313"></script>
-<script src="vendor/supabase.js?v=202611252313"></script>
-<script src="scan.js?v=202611252313"></script>
-<script src="app.js?v=202611252313"></script>
+<!--tilly-channel-->
+<script src="vendor/capacitor.js?v=202611281925"></script>
+<script src="vendor/qrcode.js?v=202611281925"></script>
+<script src="vendor/supabase.js?v=202611281925"></script>
+<script src="scan.js?v=202611281925"></script>
+<script src="app.js?v=202611281925"></script>
 </body>
 </html>

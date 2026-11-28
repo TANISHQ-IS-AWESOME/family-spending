@@ -8,6 +8,7 @@ Keep every receipt, see who spent what, and find ways to save. Scan a receipt, p
 - **Legal:** `terms.html` and `privacy.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money.
 - **Offline:** each device keeps a copy of the account's data, and changes made offline sync when the connection is back.
 - **Demo:** add `#demo` to the address.
+- **Apps:** the Android app is built and published by GitHub Actions (`.github/workflows/android.yml`) and the iPhone app is checked and sent to TestFlight by `ios.yml`. `store/README.md` covers publishing on GitHub, Google Play and the App Store, and `store/` holds the listing text and screenshots.
 
 ## Build the phone app
 
@@ -42,7 +43,16 @@ If you update a library in `package.json`, run `npm run vendor` to refresh `vend
 
 - Pro status lives in `sp_entitlements`. People can read their own row but can't change it.
 - The free limits are enforced by database triggers, so they can't be skipped by editing the app.
-- Ways to get Pro: the 14-day trial (`sp_start_trial`, once per account, no card), a code (`sp_redeem_code`), or a Stripe subscription (`billing` and `stripe-webhook` edge functions).
+- Ways to get Pro: the 14-day trial (`sp_start_trial`, once per account, no card), a code (`sp_redeem_code`), invites (below), or a subscription.
+- Subscriptions by where the app came from: the website and the Android app from our site use Stripe (`billing` and `stripe-webhook` edge functions), which takes Apple Pay, Google Pay and cards. The iPhone app uses Apple In-App Purchase, checked by the `appstore` edge function against Apple's signed records; the Google Play app uses Play Billing, checked by `playstore`. Set-up steps for the stores are in `store/README.md`.
+
+### Invites: give a month, get a month
+
+- Everyone has an invite code (`sp_referral_codes`) and a link like `…/family-spending/?ref=CODE`. Opening the link saves the code, and it's used as soon as the new account signs in. New accounts can also type a code in Settings during their first 14 days.
+- The friend gets 30 days of Pro right away, in place of the 14-day trial (`sp_claim_referral`).
+- The inviter gets 30 days once the friend has a confirmed email and 3 receipts of their own (a trigger on `sp_purchases`), up to 12 months. At most 10 new invites per code per day.
+- Free months stack on `bonus_until`. If someone is paying when they earn one, it's banked (`banked_days`) and starts when the plan stops renewing (`sp_settle_bonus`).
+- The App Store and Google Play builds hide the code boxes (store rules allow only their own codes), but sharing your link works everywhere.
 
 ### Turn on card payments (Stripe)
 
@@ -56,7 +66,7 @@ Until these steps are done, the app offers the free trial and codes, and says pa
 
 The Subscribe button appears in the app by itself once the secrets are set. Test with Stripe's test card `4242 4242 4242 4242`, then switch the keys to live mode.
 
-If Tilly goes on Google Play or the App Store, those stores require their own billing for subscriptions bought inside the app.
+In the iPhone app on the US App Store, the Pro screen also offers to pay on the web through this Stripe checkout, which current US rules allow.
 
 ### Pro codes
 

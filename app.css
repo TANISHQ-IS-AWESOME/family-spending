@@ -176,7 +176,7 @@ svg.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wid
           mask: radial-gradient(8px at 50% 100%, #0000 98%, #000) 50% / 16px 100%; }
 .receipt-top { display: flex; justify-content: space-between; width: 100%; font-family: var(--f-mono); font-size: .68rem; letter-spacing: .14em; color: var(--faint); text-transform: uppercase; }
 .receipt-label { color: var(--muted); font-family: var(--f-mono); font-size: .74rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; margin-top: 14px; }
-.receipt-num { font-family: var(--f-mono); font-weight: 500; font-size: clamp(2.5rem, 12.5vw, 4rem); line-height: 1.08; letter-spacing: -.04em; margin: 4px 0 2px; overflow-wrap: anywhere; }
+.receipt-num { font-family: var(--f-mono); font-weight: 500; font-size: clamp(2.2rem, 14.5cqi, 4rem); line-height: 1.08; letter-spacing: -.04em; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .receipt-break { font-family: var(--f-mono); font-size: .82rem; color: var(--muted); }
 .rule { width: 100%; border: 0; border-top: 2px dashed var(--dash); margin: 16px 0 12px; }
 .receipt .split { width: 100%; }
@@ -728,7 +728,7 @@ select.input { appearance: auto; }
 .till::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto 0; height: 176px; background: var(--band); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .08); }
 .till-slot { position: absolute; z-index: 2; left: 12px; right: 12px; top: 18px; height: 15px; border-radius: 99px; background: var(--slot);
   box-shadow: inset 0 3px 6px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .22); }
-.paper { position: relative; z-index: 1; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .5)); }
+.paper { position: relative; z-index: 1; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .5)); container-type: inline-size; }
 .till .receipt { border-radius: 0; padding-top: 22px; box-shadow: none; }
 @media (prefers-reduced-motion: no-preference) {
   .receipt.printing, .mini-receipt { animation: print 1.15s cubic-bezier(.3, .7, .25, 1) both; }
@@ -860,3 +860,58 @@ select.input { appearance: auto; }
 .where-bar { grid-column: 2 / -1; height: 5px; border-radius: 99px; background: var(--soft); overflow: hidden; }
 .where-bar i { display: block; height: 100%; border-radius: 99px; background: var(--c); }
 .view[data-tab="plan"] > .section-head + .plan-seg { margin-top: -4px; }
+
+/* ===== 2.3: invites, paying in the phone apps, getting the app ===== */
+.native .web-only { display: none !important; }
+
+/* Give a month, get a month */
+.invite-card { display: flex; flex-direction: column; gap: 14px; border: 1px solid color-mix(in srgb, var(--good) 22%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--good) 9%, var(--panel)), var(--panel) 55%); }
+.invite-top { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: start; }
+.invite-top h2 { font-family: var(--f-display); font-weight: 700; font-size: 1.15rem; letter-spacing: -.02em; }
+.invite-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+.invite-mark svg.ic { width: 22px; height: 22px; }
+.invite-link { display: flex; align-items: center; gap: 10px; background: var(--soft); border: 1px dashed var(--dash); border-radius: 12px; padding: 6px 6px 6px 12px; min-width: 0; }
+.invite-link { padding: 10px 10px 10px 14px; }
+.il-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.il-label { color: var(--muted); font-size: .76rem; font-weight: 600; }
+.il-code { font-family: var(--f-mono); font-size: 1.3rem; font-weight: 500; letter-spacing: .14em; color: var(--ink); }
+.inv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.inv-stat { background: var(--soft); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inv-stat b { font-family: var(--f-num); font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.inv-stat span { color: var(--muted); font-size: .78rem; line-height: 1.25; }
+.invite-claim { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 4px; }
+
+/* the paywall's invite offer */
+.pro-invite { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; width: 100%;
+  background: color-mix(in srgb, var(--good) 9%, var(--soft)); border: 1px solid color-mix(in srgb, var(--good) 25%, transparent); border-radius: 14px; padding: 12px; color: var(--ink); }
+.pro-invite[hidden] { display: none; }
+.pro-invite .pi-ic { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: var(--good); background: color-mix(in srgb, var(--good) 15%, transparent); }
+.pro-invite b { display: block; font-size: .95rem; }
+.pro-invite small { display: block; color: var(--muted); font-size: .82rem; margin-top: 1px; }
+
+/* sign-in note for people who came from an invite link */
+.invite-note { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; background: color-mix(in srgb, var(--good) 10%, var(--soft)); color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--good) 28%, transparent); border-radius: 14px; padding: 12px; font-size: .9rem; line-height: 1.4; }
+.invite-note[hidden] { display: none; }
+.invite-note > span:first-child { color: var(--good); }
+.invite-note svg.ic { width: 20px; height: 20px; }
+
+/* Get the app */
+.ga-list { display: flex; flex-direction: column; gap: 10px; }
+.ga-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; padding: 14px; border-radius: 16px; background: var(--soft); border: 1px solid transparent; }
+.ga-row.here { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 7%, var(--soft)); }
+.ga-row strong { display: block; }
+.ga-row span:not(.ga-ic) { display: block; color: var(--muted); font-size: .88rem; line-height: 1.4; margin: 2px 0 10px; }
+.ga-row .btn { width: auto; }
+.ga-row a.btn { display: inline-flex; text-decoration: none; }
+.ga-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); background: var(--panel); }
+.ga-ic svg.ic { width: 20px; height: 20px; }
+
+/* the page the checkout browser lands on in the phone app */
+.handoff { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.handoff[hidden] { display: none; }
+.handoff-card { max-width: 360px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; background: var(--panel); border-radius: var(--r-lg); padding: 28px 22px; box-shadow: var(--shadow); }
+.handoff-card h1 { font-family: var(--f-display); font-size: 1.6rem; letter-spacing: -.02em; }
+.handoff-card p { color: var(--muted); }
+.handoff-card .btn { width: 100%; }
+.receipt.sub-hero { container-type: inline-size; }

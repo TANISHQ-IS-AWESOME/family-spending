@@ -1,0 +1,114 @@
+name: Android app
+
+# Builds the Android app on every change, and publishes it when a version tag (like v2.3.1) is pushed:
+#  - tilly.apk        the app people download from the website (pays with Stripe: Google Pay or any card)
+#  - tilly-play.aab   the bundle for Google Play (pays with Google Play Billing)
+# Releases are signed with your key from these repository secrets (see store/README.md):
+#   TILLY_KEYSTORE_BASE64, TILLY_KEYSTORE_PASSWORD, TILLY_KEY_ALIAS, TILLY_KEY_PASSWORD
+# Until they're set, a release is signed with a one-time key instead: it installs fine, but the next
+# release can't update it in place, and no Google Play bundle is attached.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['README.md', 'store/**', 'supabase/**', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      # every build gets a higher version code than the last, so Android installs it as an update
+      - run: echo "TILLY_VERSION_CODE=$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TILLY_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tilly.jks"
+            echo "TILLY_KEYSTORE=$RUNNER_TEMP/tilly.jks" >> "$GITHUB_ENV"
+            echo "kind=permanent" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # no secrets yet: sign this release with a key that exists only for this run
+            pass=$(openssl rand -hex 24)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/once.jks" -storetype PKCS12 -alias tilly -keyalg RSA -keysize 3072 \
+              -validity 10000 -dname "CN=Tilly, O=Tilly, C=US" -storepass "$pass" -keypass "$pass" -noprompt
+            echo "::add-mask::$pass"
+            { echo "TILLY_KEYSTORE=$RUNNER_TEMP/once.jks"; echo "TILLY_KEYSTORE_PASSWORD=$pass"; echo "TILLY_KEY_PASSWORD=$pass"; echo "TILLY_KEY_ALIAS=tilly"; } >> "$GITHUB_ENV"
+            echo "kind=once" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signed with a one-time key because the signing secrets aren't set (see store/README.md)."
+          else
+            echo "kind=none" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the download app (Stripe)
+        env:
+          SECRET_STORE_PASS: ${{ secrets.TILLY_KEYSTORE_PASSWORD }}
+          SECRET_ALIAS: ${{ secrets.TILLY_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.TILLY_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.key.outputs.kind }}" = permanent ]; then
+            export TILLY_KEYSTORE_PASSWORD="$SECRET_STORE_PASS" TILLY_KEY_ALIAS="${SECRET_ALIAS:-tilly}" TILLY_KEY_PASSWORD="${SECRET_KEY_PASS:-$SECRET_STORE_PASS}"
+          fi
+          npm run build
+          npx cap sync android
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/*.apk out/tilly.apk
+
+      - name: Build the Google Play bundle (Play Billing)
+        env:
+          SECRET_STORE_PASS: ${{ secrets.TILLY_KEYSTORE_PASSWORD }}
+          SECRET_ALIAS: ${{ secrets.TILLY_KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.TILLY_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.key.outputs.kind }}" = permanent ]; then
+            export TILLY_KEYSTORE_PASSWORD="$SECRET_STORE_PASS" TILLY_KEY_ALIAS="${SECRET_ALIAS:-tilly}" TILLY_KEY_PASSWORD="${SECRET_KEY_PASS:-$SECRET_STORE_PASS}"
+          fi
+          TILLY_CHANNEL=play npm run build
+          npx cap copy android
+          (cd android && ./gradlew --no-daemon bundleRelease)
+          cp android/app/build/outputs/bundle/release/*.aab out/tilly-play.aab
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tilly-android
+          path: out/
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ steps.key.outputs.kind }}
+        run: |
+          cp store/release-notes.md "$RUNNER_TEMP/notes.md"
+          files=(out/tilly.apk)
+          if [ "$KIND" = permanent ]; then
+            files+=(out/tilly-play.aab)
+          else
+            printf '\n\n**Note:** this build is signed with a one-time key. If a later update won\x27t install over it, uninstall Tilly first and install the new version. Your receipts are saved in your account, so nothing is lost.\n' >> "$RUNNER_TEMP/notes.md"
+          fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Tilly ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --latest

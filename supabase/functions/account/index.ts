@@ -113,6 +113,16 @@ Deno.serve(async (req) => {
       const user = await signedIn(req);
       if (!user) return json({ error: "not_signed_in" }, 401);
       if (body.confirm !== "DELETE") return json({ error: "bad_request" }, 400);
+      // stop a card subscription first so nobody is billed for a deleted account
+      // (App Store and Google Play subscriptions can only be canceled by the customer)
+      const stripeKey = Deno.env.get("STRIPE_SECRET_KEY") || "";
+      const { data: ent } = await admin.from("sp_entitlements").select("source, status, stripe_subscription_id").eq("user_id", user.id).maybeSingle();
+      if (stripeKey && ent?.stripe_subscription_id && ["active", "trialing", "past_due"].includes(ent.status)) {
+        const res = await fetch(`https://api.stripe.com/v1/subscriptions/${encodeURIComponent(ent.stripe_subscription_id)}`, {
+          method: "DELETE", headers: { Authorization: `Bearer ${stripeKey}` },
+        });
+        if (!res.ok && res.status !== 404) { console.error("stripe cancel failed", res.status); return json({ error: "server_error" }, 500); }
+      }
       const del = await admin.auth.admin.deleteUser(user.id);
       if (del.error) { console.error("delete failed", del.error.message); return json({ error: "server_error" }, 500); }
       return json({ ok: true });

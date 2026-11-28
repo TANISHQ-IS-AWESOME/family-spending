@@ -7,9 +7,12 @@
     "contentInset": "never",
     "includePlugins": [
       "@capacitor/app",
+      "@capacitor/browser",
       "@capacitor/camera",
       "@capacitor/local-notifications",
-      "@capacitor/network"
+      "@capacitor/network",
+      "@capacitor/share",
+      "@capgo/native-purchases"
     ]
   },
   "android": {

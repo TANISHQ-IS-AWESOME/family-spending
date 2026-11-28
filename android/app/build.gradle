@@ -7,8 +7,9 @@ android {
         applicationId "io.github.tanishqisawesome.tilly"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // 2.3 -> 203. CI can raise the code per build with TILLY_VERSION_CODE.
+        versionCode((System.getenv("TILLY_VERSION_CODE") ?: "203") as int)
+        versionName "2.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing comes from environment variables (the GitHub Actions secrets), never from the repo:
+    //   TILLY_KEYSTORE (path to the .jks), TILLY_KEYSTORE_PASSWORD, TILLY_KEY_ALIAS, TILLY_KEY_PASSWORD
+    signingConfigs {
+        release {
+            def ks = System.getenv("TILLY_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("TILLY_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("TILLY_KEY_ALIAS") ?: "tilly"
+                keyPassword System.getenv("TILLY_KEY_PASSWORD") ?: System.getenv("TILLY_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("TILLY_KEYSTORE")) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

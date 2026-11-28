@@ -4,7 +4,8 @@ import Stripe from "npm:stripe@17.7.0";
 
 // Tilly Pro billing. Does its own sign-in check, so verify_jwt is off.
 //  - config:   tells the app whether card payments are switched on (no sign-in needed)
-//  - checkout: opens Stripe Checkout for the monthly or yearly plan
+//  - checkout: opens Stripe Checkout for the monthly or yearly plan. Checkout offers Apple Pay, Google Pay,
+//              Link and every major card, whichever the customer's device supports.
 //  - portal:   opens Stripe's page to change card, switch plan or cancel
 // Card payments stay off until these secrets are set in Supabase (Edge Functions > Secrets):
 //   STRIPE_SECRET_KEY, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY
@@ -62,9 +63,11 @@ Deno.serve(async (req) => {
 
     if (body.action === "checkout") {
       if (!live()) return json({ error: "payments_off" }, 503);
-      if (isPro(ent) && ent!.source === "stripe") return json({ error: "already_subscribed" }, 409);
+      if (isPro(ent) && ["stripe", "apple", "google"].includes(ent!.source || "")) return json({ error: "already_subscribed", source: ent!.source }, 409);
       if (isPro(ent) && !ent!.current_period_end) return json({ error: "already_lifetime" }, 409);
       const plan = body.plan === "month" ? "month" : "year";
+      // from the phone app: come back to a page that hands off to the app
+      const back = body.from === "app" ? "&from=app" : "";
       const s = getStripe();
       let customer = ent?.stripe_customer_id || null;
       if (!customer) {
@@ -81,8 +84,8 @@ Deno.serve(async (req) => {
         line_items: [{ price: PRICES[plan], quantity: 1 }],
         subscription_data: { metadata: { user_id: user.id } },
         allow_promotion_codes: true,
-        success_url: `${APP_URL}?pro=success#settings`,
-        cancel_url: `${APP_URL}?pro=cancel#settings`,
+        success_url: `${APP_URL}?pro=success${back}#settings`,
+        cancel_url: `${APP_URL}?pro=cancel${back}#settings`,
       });
       return json({ url: session.url });
     }

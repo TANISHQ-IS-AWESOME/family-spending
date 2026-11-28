@@ -5,12 +5,17 @@
   const SUPABASE_KEY = 'sb_publishable_Lq6n-ZvzHKyYWGkEHp2EFw_jW2hU4HE';
   const ACCOUNT_FN = SUPABASE_URL + '/functions/v1/account';
   const BILLING_FN = SUPABASE_URL + '/functions/v1/billing';
-  const APP_VERSION = '2.2';
+  const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
+  const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
+  const APP_VERSION = '2.3';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
-  // Password-reset links always open the web version, which works on any device.
+  // Password-reset and invite links always open the web version, which works on any device.
   const RESET_URL = 'https://tanishq-is-awesome.github.io/family-spending/';
+  const WEB_URL = RESET_URL;
+  // The Android app, straight from us (each GitHub release keeps the same file name)
+  const APK_URL = 'https://github.com/TANISHQ-IS-AWESOME/family-spending/releases/latest/download/tilly.apk';
   // ---------- phone app (Capacitor) ----------
   const Cap = window.Capacitor;
   const NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -18,6 +23,13 @@
   const plugin = (name) => (NATIVE && Cap.registerPlugin ? Cap.registerPlugin(name) : null);
   const Camera = plugin('Camera'), Notes = plugin('LocalNotifications'), Network = plugin('Network'), DocScanner = PLATFORM === 'android' ? plugin('DocumentScanner') : null;
   if (NATIVE) document.documentElement.classList.add('native', 'platform-' + PLATFORM);
+  // Where this copy of Tilly came from decides how Pro is paid for. Apps from the App Store and Google Play
+  // use the store's own in-app purchase, as Apple and Google require. The website and the Android app
+  // from our site use Stripe Checkout: Apple Pay, Google Pay or any credit or debit card.
+  const STORE = PLATFORM === 'ios' ? 'appstore' : PLATFORM === 'android' && window.TILLY_CHANNEL === 'play' ? 'play' : 'stripe';
+  const IAP = STORE === 'stripe' ? null : plugin('NativePurchases');
+  const Browser = plugin('Browser'), Share = plugin('Share');
+  document.documentElement.classList.add('store-' + STORE);
 
   // ---------- tiny helpers ----------
   const $ = (id) => document.getElementById(id);
@@ -61,6 +73,9 @@
     piggy: '<ellipse cx="12" cy="6.5" rx="7" ry="2.6"/><path d="M5 6.5v4.4c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6.5"/><path d="M5 10.9v4.4c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-4.4"/><path d="M5 15.3v2.2c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-2.2"/>',
     tag: '<path d="M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z"/><circle cx="7.8" cy="8.8" r="1.4"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.6"/><path d="M12 17v.2"/>',
+    gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7.5"/><path d="M12 8.5V21"/><path d="M12 8.5C10.6 5 6.5 4.6 6.5 7s3.5 1.5 5.5 1.5zM12 8.5c1.4-3.5 5.5-3.9 5.5-1.5s-3.5 1.5-5.5 1.5z"/>',
+    share: '<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>',
     doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 6.6l8.4 6.4 8.4-6.4"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -155,7 +170,7 @@
   const PRICE_CATS = new Set(['Groceries', 'Shopping', 'Personal', 'Miscellaneous']);
   const median = (a) => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
   const groupBy = (rows, f) => { const m = new Map(); for (const r of rows) { const k = r[f]; if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return m; };
-  const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
+  const ls = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} }, del(k) { try { localStorage.removeItem(k); } catch {} } };
   const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), Math.max(2800, String(msg).length * 55)); };
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -324,6 +339,8 @@
     // Pro and support need a connection: they're answered by the server
     async startTrial() { const { data, error } = await sb.rpc('sp_start_trial'); if (error) throw error; return data; },
     async redeemCode(code) { const { data, error } = await sb.rpc('sp_redeem_code', { p_code: code }); if (error) throw error; return data; },
+    async referralStatus() { const { data, error } = await sb.rpc('sp_referral_status'); if (error) throw error; return data; },
+    async claimReferral(code) { const { data, error } = await sb.rpc('sp_claim_referral', { p_code: code }); if (error) throw error; return data; },
     async sendFeedback(row) { const { error } = await sb.from('sp_feedback').insert(row); if (error) throw error; },
   };
   function receiptOps({ profile_id, date, store, items, tax }) {
@@ -494,6 +511,8 @@
     async deleteGoal(id) { demoDb.goals = demoDb.goals.filter((x) => x.id !== id); },
     async startTrial() { demoPro = true; return { ok: true }; },
     async redeemCode() { return { error: 'demo' }; },
+    async referralStatus() { return { code: 'DEMO24K', joined: 3, waiting: 1, rewarded: 2, capped: 0, max_rewards: 12, reward_days: 30, needs_receipts: 3, banked_days: 0, claimed: false, can_claim: false }; },
+    async claimReferral() { return { error: 'demo' }; },
     async sendFeedback() { throw { code: 'demo' }; },
   };
   const db = () => (mode === 'demo' ? demo : remote);
@@ -1085,12 +1104,16 @@
   // Pro comes from a 14-day trial, a code, or a paid plan. The server decides (sp_entitlements);
   // the app only reads it, and the database itself enforces the free plan's limits.
   const LIVE = ['trialing', 'active', 'past_due'];
-  function proActive(e) {
-    if (!e || !LIVE.includes(e.status)) return false;
-    if (!e.current_period_end) return true;
-    const grace = e.source === 'stripe' ? 3 * 864e5 : 0;
-    return new Date(e.current_period_end).getTime() > Date.now() - grace;
-  }
+  const PAID = ['stripe', 'apple', 'google'];
+  const endsAfter = (ts, grace = 0) => !ts || new Date(ts).getTime() > Date.now() - grace;
+  // a trial, a code, a gift or a paid plan
+  const baseLive = (e) => !!e && LIVE.includes(e.status) && endsAfter(e.current_period_end, PAID.includes(e.source) ? 3 * 864e5 : 0);
+  const paidLive = (e) => baseLive(e) && PAID.includes(e.source) && !!e.current_period_end;
+  const lifetimeLive = (e) => baseLive(e) && !e.current_period_end;
+  // free months earned with invites
+  const bonusLive = (e) => !!(e && e.bonus_until && new Date(e.bonus_until).getTime() > Date.now());
+  const proActive = (e) => baseLive(e) || bonusLive(e);
+  const proUntil = (e) => { const t = [baseLive(e) && e.current_period_end, bonusLive(e) && e.bonus_until].filter(Boolean).map((x) => new Date(x).getTime()); return t.length ? new Date(Math.max(...t)).toISOString() : null; };
   const isPro = () => (mode === 'demo' ? demoPro : proActive(ent));
   const daysUntil = (ts) => Math.max(0, Math.ceil((new Date(ts).getTime() - Date.now()) / 864e5));
   const proChip = (cls = '') => h('span', { class: 'pro-chip ' + cls, text: 'PRO' });
@@ -1119,40 +1142,126 @@
   }
   function requirePro(feature) { if (isPro()) return true; openPaywall(feature); return false; }
 
+  // ---- App Store and Google Play ----
+  // Plans: App Store products tilly_pro_monthly and tilly_pro_yearly (one subscription group);
+  // Google Play subscription tilly_pro with base plans "monthly" and "yearly".
+  const IAP_IDS = { appstore: { month: 'tilly_pro_monthly', year: 'tilly_pro_yearly' }, play: { month: 'tilly_pro', year: 'tilly_pro' } };
+  const PLAY_PLANS = { month: 'monthly', year: 'yearly' };
+  const STORE_NAME = STORE === 'appstore' ? 'the App Store' : 'Google Play';
+  let storeProducts = null, storefront = null, storeSynced = false;
+  async function loadStoreProducts() {
+    if (!IAP || (storeProducts && storeProducts.month && storeProducts.year)) return storeProducts;
+    try {
+      const { products } = await IAP.getProducts({ productIdentifiers: [...new Set(Object.values(IAP_IDS[STORE]))], productType: 'subs' });
+      const want = STORE === 'play' ? { monthly: 'month', yearly: 'year' } : { [IAP_IDS.appstore.month]: 'month', [IAP_IDS.appstore.year]: 'year' };
+      storeProducts = {};
+      for (const p of products || []) if (want[p.identifier]) storeProducts[want[p.identifier]] = p;
+    } catch (e) { console.warn('store products', e); storeProducts = {}; }
+    if (STORE === 'appstore' && storefront == null) { try { storefront = (await IAP.getStorefront()).countryCode || ''; } catch { storefront = ''; } }
+    return storeProducts;
+  }
+  async function storeFn(body) {
+    const headers = { 'content-type': 'application/json' };
+    if (session && session.access_token) headers.authorization = 'Bearer ' + session.access_token;
+    const res = await fetch(STORE === 'appstore' ? APPSTORE_FN : PLAYSTORE_FN, { method: 'POST', headers, body: JSON.stringify(body) });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw { code: d.error || 'server_error' };
+    return d;
+  }
+  const ourProduct = (t) => !!t && (STORE === 'appstore' ? Object.values(IAP_IDS.appstore).includes(t.productIdentifier) : t.productIdentifier === 'tilly_pro');
+  // The server checks each purchase with Apple or Google before turning Pro on
+  function sendPurchase(t, restore) {
+    const proof = STORE === 'appstore' ? t.jwsRepresentation : t.purchaseToken;
+    if (!proof) return Promise.reject({ code: 'no_proof' });
+    return storeFn({ action: 'verify', restore: !!restore, [STORE === 'appstore' ? 'jws' : 'token']: proof });
+  }
+  // Tells the server what the store says this phone's account has bought.
+  // restore = the person tapped Restore purchases, so a subscription may move over from another Tilly account.
+  async function syncStore(restore) {
+    if (!IAP || mode !== 'remote' || !session || session.offlineOnly) return { found: 0, other: 0 };
+    if (restore && STORE === 'appstore') await IAP.restorePurchases().catch(() => {});
+    const { purchases: owned } = await IAP.getPurchases({ productType: 'subs', onlyCurrentEntitlements: true });
+    let found = 0, other = 0;
+    for (const t of (owned || []).filter(ourProduct)) {
+      try { await sendPurchase(t, restore); found++; } catch (e) { if (e && e.code === 'other_account') other++; }
+    }
+    return { found, other };
+  }
+  async function manageStore() {
+    try { await IAP.manageSubscriptions(); }
+    catch { toast(STORE === 'appstore' ? 'Open Settings, tap your name, then Subscriptions.' : 'Open Google Play, tap your profile, then Payments & subscriptions.'); }
+  }
+  const money2 = (n, code) => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: code || 'USD' }).format(n); } catch { return '$' + n.toFixed(2); } };
+
+  // ---- Stripe (website, and the Android app from our site) ----
+  let awaitingCheckout = false;
+  async function stripeCheckout(plan) {
+    const { url } = await callBilling('checkout', { plan, from: NATIVE ? 'app' : undefined });
+    if (!url) throw {};
+    if (NATIVE && Browser) { awaitingCheckout = true; await Browser.open({ url }); }
+    else location.href = url;
+  }
+
   let payPlan = 'year', payFeature = null;
   function drawPaywall() {
     const pro = isPro(), e = ent || {}, demoMode = mode === 'demo';
-    const trialing = !demoMode && pro && e.source === 'trial';
-    const canTrial = demoMode ? !pro : !pro && !e.trial_used;
-    const live = !demoMode && payments === true;
-    const canBuy = live && (!pro || trialing);
-    $('pro-title').textContent = trialing ? 'Keep Pro after your trial' : 'Spend smarter with Tilly Pro';
-    $('pro-sub').textContent = trialing
-      ? `Your free trial ends ${fmtDay(e.current_period_end)}. Subscribe to keep every Pro feature.`
+    const store = !!IAP && !demoMode;
+    const paid = !demoMode && paidLive(e), lifetime = !demoMode && lifetimeLive(e);
+    const freePro = !demoMode && pro && !paid && !lifetime;   // a trial, a code or invite months
+    const sp = store ? storeProducts || {} : null;
+    const storeReady = store && !!(sp.month && sp.year);
+    const canTrial = demoMode ? !pro : !store && !pro && !e.trial_used;
+    const live = !demoMode && (store ? storeReady : payments === true);
+    const canBuy = live && !paid && !lifetime;
+    const until = freePro ? proUntil(e) : null;
+    $('pro-title').textContent = freePro ? 'Keep Pro going' : 'Spend smarter with Tilly Pro';
+    $('pro-sub').textContent = freePro
+      ? `Your free Pro ends ${fmtDay(until)}. Subscribe to keep every Pro feature.`
       : 'Find cheaper stores, catch price rises and keep every category on budget.';
     $('pro-feats').replaceChildren(...PRO_FEATURES.map(([k, ic, t, d]) => h('li', { class: k === payFeature ? 'hi' : '' },
       h('span', { class: 'pf-ic' }, icon(ic)), h('div', null, h('strong', { text: t }), h('span', { text: d })))));
-    const save = Math.round((1 - PRO_PRICE.year / (PRO_PRICE.month * 12)) * 100);
+    // prices: the store's own (in the shopper's currency) or ours in US dollars
+    const priceOf = (k) => (store ? (sp[k] ? sp[k].priceString : '') : `$${PRO_PRICE[k]}`);
+    const amount = (k) => (store ? (sp[k] ? Number(sp[k].price) : 0) : PRO_PRICE[k]);
+    const perMonth = store ? (sp.year ? money2(amount('year') / 12, sp.year.currencyCode) : '') : `$${(PRO_PRICE.year / 12).toFixed(2)}`;
+    const save = amount('month') ? Math.round((1 - amount('year') / (amount('month') * 12)) * 100) : 0;
     const opt = (k, title, price, sub, badge) => h('button', { type: 'button', role: 'radio', class: 'plan-opt', 'aria-checked': String(payPlan === k), onclick: () => { payPlan = k; drawPaywall(); } },
       h('span', { class: 'po-radio', 'aria-hidden': 'true' }),
       h('span', { class: 'po-main' }, h('b', { text: title }), h('small', { text: sub })),
       h('span', { class: 'po-price' }, badge ? h('em', { text: badge }) : null, h('b', { class: 'mono', text: price })));
     $('plan-pick').replaceChildren(
-      opt('year', 'Yearly', `$${PRO_PRICE.year}`, `$${(PRO_PRICE.year / 12).toFixed(2)} a month, billed once a year`, `Save ${save}%`),
-      opt('month', 'Monthly', `$${PRO_PRICE.month}`, 'Billed every month'));
+      opt('year', 'Yearly', priceOf('year'), `${perMonth} a month, billed once a year`, save > 0 ? `Save ${save}%` : null),
+      opt('month', 'Monthly', priceOf('month'), 'Billed every month'));
     $('plan-pick').hidden = !canBuy;
     $('pro-trial').hidden = !canTrial;
     $('pro-trial').textContent = demoMode ? 'Turn on Pro in the demo' : 'Start 14-day free trial';
     $('pro-buy').hidden = !canBuy;
     $('pro-buy').className = 'btn ' + (canTrial ? 'ghost' : 'primary');
-    $('pro-buy').textContent = `Subscribe for $${PRO_PRICE[payPlan]} a ${payPlan}`;
+    const intro = store && sp[payPlan] && sp[payPlan].introductoryPrice;
+    const freeIntro = !!intro && Number(intro.price) === 0 && sp[payPlan].introEligibility !== 1;
+    $('pro-buy').textContent = freeIntro ? `Try it free, then ${priceOf(payPlan)} a ${payPlan}` : `Subscribe for ${priceOf(payPlan)} a ${payPlan}`;
+    // the App Store lets US customers pay on the web instead
+    const webPay = STORE === 'appstore' && store && canBuy && payments === true && /^(USA?)$/.test(storefront || '');
+    $('pro-web').hidden = !webPay;
+    $('pro-restore').hidden = !store;
+    $('pro-restore').textContent = 'Restore purchases';
     let soonText = '';
     if (demoMode) soonText = pro ? 'Every Pro feature is on in the demo. In your own account, Pro is free for 14 days.' : '';
     else if (canTrial) soonText = 'No card needed. The trial ends by itself and never charges you.';
-    else if (!canBuy && (trialing || !pro)) soonText = payments == null ? 'Checking for paid plans…' : trialing ? 'Paid plans open soon. Until then, enjoy your trial, or use a Pro code.' : 'Paid plans open soon. Have a code? Use it below.';
+    else if (!canBuy && !paid && !lifetime) soonText = store
+      ? (storeProducts == null ? 'Getting prices from ' + STORE_NAME + '…' : `Subscriptions aren't available from ${STORE_NAME} right now. Try again later.`)
+      : payments == null ? 'Checking for paid plans…' : freePro ? 'Paid plans open soon. Until then, enjoy your free Pro, or use a Pro code.' : 'Paid plans open soon. Have a code? Use it below.';
     $('pro-soon').hidden = !soonText; $('pro-soon').textContent = soonText;
-    $('pro-code-toggle').hidden = demoMode || !$('pro-code-row').hidden;
-    $('pro-fine').hidden = demoMode;
+    // codes are redeemed on the website: the App Store and Google Play only allow their own
+    $('pro-code-toggle').hidden = demoMode || store || !$('pro-code-row').hidden;
+    $('pro-invite').hidden = paid || lifetime;
+    const fine = $('pro-fine'), links = 'the <a href="terms.html" data-doc="terms">Terms of Service</a> and <a href="privacy.html" data-doc="privacy">Privacy Policy</a>';
+    fine.hidden = demoMode;
+    fine.innerHTML = STORE === 'appstore'
+      ? `Payment is charged to your Apple Account when you confirm. Your subscription renews automatically at the same price unless it's canceled at least 24 hours before the end of the current period. Manage or cancel it any time in your Apple Account settings. By subscribing, you agree to ${links}.`
+      : STORE === 'play'
+        ? `Payment is charged to your Google Play account when you confirm. Your subscription renews automatically until you cancel, which you can do any time in Google Play under Payments &amp; subscriptions. By subscribing, you agree to ${links}.`
+        : `Secure checkout by Stripe: pay with Apple Pay, Google Pay or any credit or debit card. The free trial ends by itself and never charges you. Paid plans renew automatically until you cancel, and you can cancel any time in Settings. By continuing, you agree to ${links}.`;
   }
   async function openPaywall(feature) {
     payFeature = feature || null;
@@ -1160,7 +1269,11 @@
     $('pro-code').value = ''; $('pro-code-row').hidden = true;
     drawPaywall();
     openSheet('sheet-pro');
-    if (mode === 'remote' && (payments == null || paymentsErr)) { await loadPayments(); if (!$('sheet-pro').hidden) drawPaywall(); }
+    if (mode !== 'remote') return;
+    const jobs = [];
+    if (IAP) jobs.push(loadStoreProducts());
+    if ((!IAP || STORE === 'appstore') && (payments == null || paymentsErr)) jobs.push(loadPayments());
+    if (jobs.length) { await Promise.all(jobs); if (!$('sheet-pro').hidden) drawPaywall(); }
   }
   $('pro-trial').addEventListener('click', async () => {
     const b = $('pro-trial'), err = $('pro-err');
@@ -1180,18 +1293,52 @@
     }
     b.disabled = false;
   });
+  const payError = (e) => {
+    const c = e && e.code;
+    return c === 'payments_off' ? "Paid plans aren't open yet." : c === 'already_subscribed' ? 'You already have a subscription. Manage it in Settings.'
+      : c === 'already_lifetime' ? 'You already have Pro for life.'
+      : c === 'other_account' ? 'This subscription belongs to another Tilly account. Tap Restore purchases to move it to this one.'
+      : isNetErr(e) ? "You're offline. Connect to the internet and try again." : "Couldn't open checkout. Check your connection and try again.";
+  };
   $('pro-buy').addEventListener('click', async () => {
     if (mode !== 'remote') return;
     const b = $('pro-buy'), err = $('pro-err');
     b.disabled = true; err.textContent = '';
-    try { const { url } = await callBilling('checkout', { plan: payPlan }); if (url) { location.href = url; return; } throw {}; }
-    catch (e) {
-      const c = e && e.code;
-      err.textContent = c === 'payments_off' ? "Paid plans aren't open yet." : c === 'already_subscribed' ? 'You already have a subscription. Manage it in Settings.'
-        : c === 'already_lifetime' ? 'You already have Pro for life.' : "Couldn't open checkout. Check your connection and try again.";
+    if (!IAP) {
+      try { await stripeCheckout(payPlan); if (!NATIVE) return; } catch (e) { err.textContent = payError(e); }
+      b.disabled = false; return;
+    }
+    let t = null;
+    try {
+      t = await IAP.purchaseProduct({ productIdentifier: IAP_IDS[STORE][payPlan], planIdentifier: STORE === 'play' ? PLAY_PLANS[payPlan] : undefined, productType: 'subs', quantity: 1, appAccountToken: session.user.id });
+    } catch (e) {
+      const m = String((e && (e.code || e.message)) || '');
+      err.textContent = /cancel/i.test(m) ? '' : /pending|deferred/i.test(m) ? 'Your purchase is waiting for approval. Pro turns on as soon as it goes through.' : "The purchase didn't go through, so you weren't charged.";
+    }
+    if (t) {
+      try { await sendPurchase(t, false); closeSheets(); await refresh(); toast(isPro() ? 'Welcome to Tilly Pro!' : 'Thanks! Pro is turning on.'); }
+      catch (e) { err.textContent = e && e.code === 'other_account' ? payError(e) : 'Your purchase went through. Pro turns on as soon as Tilly reaches our server, so keep the app open for a moment or reopen it.'; storeSynced = false; }
     }
     b.disabled = false;
   });
+  $('pro-restore').addEventListener('click', async () => {
+    const b = $('pro-restore'), err = $('pro-err');
+    if (mode !== 'remote') return;
+    b.disabled = true; b.textContent = 'Restoring…'; err.textContent = '';
+    try {
+      const r = await syncStore(true);
+      await refresh();
+      if (isPro()) { closeSheets(); toast('Your subscription is restored. Welcome back to Pro!'); }
+      else err.textContent = r.found ? 'We found your Tilly Pro subscription, but it has ended.'
+        : `We didn't find a Tilly Pro subscription on this ${STORE === 'appstore' ? 'Apple Account' : 'Google account'}.`;
+    } catch (e) { err.textContent = isNetErr(e) ? "You're offline. Connect to the internet and try again." : "Couldn't restore purchases. Try again."; }
+    b.disabled = false; b.textContent = 'Restore purchases';
+  });
+  $('pro-web').addEventListener('click', async () => {
+    const err = $('pro-err'); err.textContent = '';
+    try { await stripeCheckout(payPlan); } catch (e) { err.textContent = payError(e); }
+  });
+  $('pro-invite').addEventListener('click', () => { closeSheets(); openInvite(); });
   $('pro-code-toggle').addEventListener('click', () => { $('pro-code-row').hidden = false; $('pro-code-toggle').hidden = true; $('pro-code').focus(); });
   $('pro-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); redeemCode(); } });
   $('pro-redeem').addEventListener('click', redeemCode);
@@ -1217,8 +1364,11 @@
   }
   async function openPortal(btn) {
     if (btn) btn.disabled = true;
-    try { const { url } = await callBilling('portal'); if (url) { location.href = url; return; } throw {}; }
-    catch (e) { toast(e && e.code === 'no_subscription' ? "There's no subscription on this account." : "Couldn't open your subscription settings. Try again."); }
+    try {
+      const { url } = await callBilling('portal');
+      if (!url) throw {};
+      if (NATIVE && Browser) await Browser.open({ url }); else { location.href = url; return; }
+    } catch (e) { toast(e && e.code === 'no_subscription' ? "There's no subscription on this account." : "Couldn't open your subscription settings. Try again."); }
     if (btn) btn.disabled = false;
   }
   // Back from Stripe Checkout: Pro turns on once Stripe tells the server, usually within seconds.
@@ -1907,26 +2057,171 @@
       h('div', { class: 'pro-card-top' }, h('span', { class: 'pro-mark' }, icon('star')), h('div', null, h('h2', { text: 'Tilly Pro' }), h('p', { class: 'note', text: 'The demo can show Tilly with or without Pro.' })), proChip()),
       setRow('Preview as', pro ? 'Every Pro feature is on.' : 'Pro features show what you would unlock.', segPick('Preview as', [['free', 'Free'], ['pro', 'Pro']], pro ? 'pro' : 'free', (k) => { demoPro = k === 'pro'; applyAccent(); render(); })));
     const e = ent || {}, actions = [];
+    const paid = paidLive(e), base = baseLive(e), bonus = bonusLive(e);
+    const viaInvites = bonus && e.bonus_until && (!base || new Date(e.bonus_until) > new Date(e.current_period_end || 0)) ? ` Then free months from invites until ${fmtDay(e.bonus_until)}.` : '';
     let title, sub;
     if (!pro) {
       title = 'Free plan';
-      sub = e.trial_used ? 'Your Pro trial has ended. Everything you added is still here.' : 'Try every Pro feature free for 14 days. No card needed.';
-      actions.push(h('button', { class: 'btn primary small', onclick: () => openPaywall() }, icon('star'), e.trial_used ? 'See Pro' : 'Try Pro free'));
-    } else if (e.source === 'trial') {
-      title = `Pro trial · ${plural(daysUntil(e.current_period_end), 'day')} left`;
-      sub = `Ends ${fmtDay(e.current_period_end)}. It never charges you.`;
-      actions.push(h('button', { class: 'btn primary small', text: 'Keep Pro', onclick: () => openPaywall() }));
-    } else if (e.source === 'stripe') {
+      sub = e.trial_used ? 'Your free Pro has ended. Everything you added is still here.' : IAP ? 'Every Pro feature: price tracking, cheaper stores, budgets for everything and more.' : 'Try every Pro feature free for 14 days. No card needed.';
+      actions.push(h('button', { class: 'btn primary small', onclick: () => openPaywall() }, icon('star'), e.trial_used || IAP ? 'See Pro' : 'Try Pro free'));
+    } else if (paid) {
+      const by = { stripe: '', apple: ' through the App Store', google: ' through Google Play' }[e.source];
       title = `Pro · ${e.plan === 'month' ? 'monthly' : 'yearly'}`;
-      sub = e.status === 'past_due' ? "Your last payment didn't go through. Update your card to keep Pro." : e.cancel_at_period_end ? `Cancelled. Pro stays on until ${fmtDay(e.current_period_end)}.` : `Renews ${fmtDay(e.current_period_end)}.`;
-      actions.push(h('button', { class: 'btn ghost small', text: 'Manage subscription', onclick: (ev) => openPortal(ev.currentTarget) }));
-    } else if (!e.current_period_end) { title = 'Pro for life'; sub = 'Every Pro feature, for good. Thank you!'; }
-    else { title = 'Pro'; sub = `On until ${fmtDay(e.current_period_end)}.`; }
+      sub = e.status === 'past_due' ? (e.source === 'stripe' ? "Your last payment didn't go through. Update your card to keep Pro." : `Your last payment didn't go through. Update your payment method${by} to keep Pro.`)
+        : e.cancel_at_period_end ? `Cancelled. Pro stays on until ${fmtDay(e.current_period_end)}.` : `Renews ${fmtDay(e.current_period_end)}${by}.`;
+      if (e.source === 'stripe') actions.push(h('button', { class: 'btn ghost small', text: 'Manage subscription', onclick: (ev) => openPortal(ev.currentTarget) }));
+      else if (IAP && (e.source === 'apple') === (STORE === 'appstore')) actions.push(h('button', { class: 'btn ghost small', text: 'Manage subscription', onclick: manageStore }));
+      else sub += e.source === 'apple' ? ' Manage it in Settings on your iPhone or iPad.' : ' Manage it in Google Play on your Android phone.';
+    } else if (base && e.source === 'trial') {
+      title = `Pro trial · ${plural(daysUntil(e.current_period_end), 'day')} left`;
+      sub = `Ends ${fmtDay(e.current_period_end)}. It never charges you.` + viaInvites;
+      actions.push(h('button', { class: 'btn primary small', text: 'Keep Pro', onclick: () => openPaywall() }));
+    } else if (base && !e.current_period_end) { title = 'Pro for life'; sub = 'Every Pro feature, for good. Thank you!'; }
+    else if (base) { title = 'Pro'; sub = `On until ${fmtDay(e.current_period_end)}.` + viaInvites; }
+    else {
+      title = 'Pro · free from invites';
+      sub = `On until ${fmtDay(e.bonus_until)}. Invite more friends to add more months.`;
+      actions.push(h('button', { class: 'btn primary small', text: 'Keep Pro', onclick: () => openPaywall() }));
+    }
+    const showCode = !IAP && (!pro || (base && e.source === 'trial') || (!base && bonus));
     const codeBtn = h('button', { class: 'link', text: 'Have a code?', onclick: () => { openPaywall(); $('pro-code-row').hidden = false; $('pro-code-toggle').hidden = true; $('pro-code').focus(); } });
     return h('section', { class: 'card pro-card' + (pro ? ' on' : '') },
       h('div', { class: 'pro-card-top' }, h('span', { class: 'pro-mark' }, icon('star')), h('div', null, h('h2', { text: title }), h('p', { class: 'note', text: sub })), proChip()),
-      actions.length || !pro || e.source === 'trial' ? h('div', { class: 'pro-card-actions' }, ...actions, !pro || e.source === 'trial' ? codeBtn : null) : null);
+      actions.length || showCode ? h('div', { class: 'pro-card-actions' }, ...actions, showCode ? codeBtn : null) : null);
   }
+
+  // ---------- INVITES ----------
+  // Give a month, get a month: a friend who joins with your link gets a month of Pro right away;
+  // you get a month once they've added 3 receipts (up to 12). The server keeps score (sp_referrals).
+  const REF_KEY = 'tilly-ref';
+  const inviteLink = (code) => `${WEB_URL}?ref=${code}`;
+  let refInfo = null, refErr = false, refLoading = false, refLoadedAt = 0;
+  async function loadReferrals(force) {
+    if (mode !== 'remote' || !session || session.offlineOnly || refLoading) return refInfo;
+    if (!force && refInfo && Date.now() - refLoadedAt < 60e3) return refInfo;
+    refLoading = true;
+    try {
+      const d = await db().referralStatus();
+      if (d && !d.error) { refInfo = d; refErr = false; refLoadedAt = Date.now(); }
+    } catch { refErr = true; }
+    refLoading = false;
+    if (tab === 'settings' && !document.querySelector('.invite-card input:focus')) render();
+    return refInfo;
+  }
+  async function shareInvite() {
+    if (mode === 'demo') { toast('Create a free account to get your own invite link'); return; }
+    if (!refInfo) return;
+    const url = inviteLink(refInfo.code);
+    const text = 'I keep track of our receipts with Tilly and it finds ways to save. Join with my link and we both get a month of Tilly Pro free.';
+    try {
+      if (NATIVE && Share) { await Share.share({ title: 'Join me on Tilly', text, url, dialogTitle: 'Invite a friend' }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Join me on Tilly', text, url }); return; }
+    } catch (e) { if (/cancel|abort/i.test(String((e && (e.name + ' ' + e.message)) || ''))) return; }
+    copyInvite();
+  }
+  async function copyInvite() {
+    if (mode === 'demo') { toast('Create a free account to get your own invite link'); return; }
+    if (!refInfo) return;
+    try { await navigator.clipboard.writeText(inviteLink(refInfo.code)); toast('Invite link copied'); }
+    catch { toast("Couldn't copy. Press and hold the link to copy it."); }
+  }
+  const CLAIM_ERRORS = {
+    bad_code: "That code didn't work. Check it and try again.", own_code: "That's your own code. Share it with friends instead.",
+    already_claimed: "You've already used an invite.", too_late: 'Invite codes work for accounts in their first two weeks.',
+    mutual: 'You invited this friend, so their code works for other people.', busy: 'That invite has been used a lot today. Try again tomorrow.',
+  };
+  async function claimInvite(code, quiet) {
+    const r = await db().claimReferral(code);
+    if (r && r.ok) {
+      await refresh(); loadReferrals(true);
+      toast(r.banked ? "Your free month is saved. It starts if your paid plan ends." : "You've got a month of Tilly Pro free. Enjoy!");
+      return null;
+    }
+    const err = (r && r.error) || 'bad_code';
+    if (!quiet) return CLAIM_ERRORS[err] || "Couldn't use the code. Try again.";
+    return err;
+  }
+  // a code saved from an invite link: used right after the new account signs in
+  let claimingRef = false;
+  async function claimPendingInvite() {
+    const c = ls.get(REF_KEY);
+    if (!c || mode !== 'remote' || !session || session.offlineOnly || claimingRef) return;
+    claimingRef = true;
+    try {
+      const err = await claimInvite(c, true);
+      if (err !== 'busy') ls.del(REF_KEY);
+      if (err === 'too_late') toast('Invite links are for new accounts, so this one didn’t add Pro.');
+    } catch {}
+    claimingRef = false;
+  }
+  function openInvite() {
+    setTab('settings');
+    loadReferrals();
+    requestAnimationFrame(() => { const el = document.querySelector('.invite-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  }
+  const DEMO_REF = { code: 'DEMO24K', joined: 3, waiting: 1, rewarded: 2, max_rewards: 12, reward_days: 30, needs_receipts: 3, banked_days: 0, can_claim: false };
+  function inviteCard() {
+    const r = mode === 'demo' ? DEMO_REF : refInfo;
+    const head = h('div', { class: 'invite-top' },
+      h('span', { class: 'invite-mark', 'aria-hidden': 'true' }, icon('gift')),
+      h('div', null, h('h2', { text: 'Give a month, get a month' }),
+        h('p', { class: 'note', text: `Invite friends to Tilly. When one joins with your link and adds ${(r && r.needs_receipts) || 3} receipts, you both get a month of Pro free. You can earn up to ${(r && r.max_rewards) || 12} months.` })));
+    if (!r) {
+      if (mode === 'remote' && !refLoading && !refErr) loadReferrals();
+      return h('section', { class: 'card invite-card' }, head, h('p', { class: 'note', text: refErr || (session && session.offlineOnly) ? 'Connect to the internet to see your invite link.' : 'Getting your invite link…' }));
+    }
+    const link = inviteLink(r.code);
+    const stat = (n, label) => h('div', { class: 'inv-stat' }, h('b', { class: 'num', text: String(n) }), h('span', { text: label }));
+    const earned = r.rewarded || 0;
+    const parts = [head,
+      h('div', { class: 'invite-link' }, h('div', { class: 'il-main' }, h('span', { class: 'il-label', text: 'Your invite code' }), h('b', { class: 'il-code', text: r.code, title: link })),
+        h('button', { class: 'btn ghost small', text: 'Copy link', onclick: copyInvite })),
+      h('button', { class: 'btn primary', onclick: shareInvite }, icon('share'), 'Share your invite'),
+      h('div', { class: 'inv-stats' }, stat(r.joined || 0, (r.joined || 0) === 1 ? 'friend joined' : 'friends joined'), stat(r.waiting || 0, 'adding receipts'), stat(earned, earned === 1 ? 'month earned' : 'months earned')),
+    ];
+    if (r.banked_days > 0) parts.push(h('p', { class: 'note', text: `${plural(r.banked_days, 'free day')} saved for later. They start if your paid plan ends.` }));
+    if (earned >= (r.max_rewards || 12)) parts.push(h('p', { class: 'note', text: "You've earned every free month there is. Thanks for spreading the word!" }));
+    if (r.can_claim && !IAP && mode === 'remote') {
+      const input = h('input', { class: 'input mono', placeholder: 'Friend’s code', maxlength: 12, autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, 'aria-label': "Friend's invite code" });
+      const status = h('p', { class: 'status err', 'aria-live': 'polite' });
+      const use = h('button', { class: 'btn ghost small', text: 'Use code' });
+      use.addEventListener('click', async () => {
+        const c = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (c.length < 5) { status.textContent = 'Enter the code exactly as you got it.'; return; }
+        use.disabled = true; status.textContent = '';
+        try { const msg = await claimInvite(c, false); if (msg) status.textContent = msg; }
+        catch (e) { status.textContent = isNetErr(e) ? "You're offline. Connect to the internet and try again." : "Couldn't use the code. Try again."; }
+        use.disabled = false;
+      });
+      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); use.click(); } });
+      parts.push(h('div', { class: 'invite-claim' }, h('p', { class: 'step-label', text: 'Joined because a friend invited you?' }), h('div', { class: 'code-redeem' }, input, use), status));
+    }
+    return h('section', { class: 'card invite-card' }, ...parts);
+  }
+
+  // ---------- GET THE APP ----------
+  let installPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('ga-install').hidden = false; });
+  window.addEventListener('appinstalled', () => { installPrompt = null; $('ga-install').hidden = true; toast('Tilly is installed'); });
+  const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const IS_ANDROID = /Android/i.test(navigator.userAgent);
+  function openGetApp() {
+    $('ga-apk').href = APK_URL;
+    // the row for this device goes first
+    const list = $('ga-list'), first = IS_ANDROID ? 'ga-android' : IS_IOS ? 'ga-ios' : 'ga-desktop';
+    list.prepend($(first));
+    for (const id of ['ga-android', 'ga-ios', 'ga-desktop']) $(id).classList.toggle('here', id === first);
+    $('ga-install').hidden = !installPrompt;
+    openSheet('sheet-getapp');
+  }
+  $('auth-getapp').addEventListener('click', openGetApp);
+  $('ga-install').addEventListener('click', async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    try { await installPrompt.userChoice; } catch {}
+    installPrompt = null; $('ga-install').hidden = true;
+  });
+
   function accentRow() {
     const pro = isPro(), on = pro || mode === 'demo' ? curAccent() : 'gold';
     return setRow(h('span', { class: 'lbl-pro' }, 'Accent color', pro ? null : proChip('tiny')), pro ? 'The color of buttons and highlights.' : 'Six more colors come with Pro.',
@@ -1941,6 +2236,7 @@
         row('help', 'Help and common questions', () => openSheet('sheet-help')),
         row('mail', 'Contact support', () => openSupport()),
         row('spark', "What's new", () => openSheet('sheet-new')),
+        NATIVE ? null : row('phone', 'Get the app', openGetApp),
         row('doc', 'Terms of Service', () => openDoc('terms')),
         row('shield', 'Privacy Policy', () => openDoc('privacy'))),
       h('p', { class: 'fine version', text: `Tilly ${APP_VERSION}${NATIVE ? ' · ' + (PLATFORM === 'ios' ? 'iPhone' : 'Android') + ' app' : ''}` }));
@@ -1957,6 +2253,7 @@
     const out = [
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Settings' })),
       proCard(),
+      inviteCard(),
       card('Profiles', 'Rename, recolor or delete a profile, or add a new one.', list, h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => openProfileSheet(null) }, icon('plus'), 'New profile')),
       card('Appearance', null, accentRow()),
       card('Preferences', 'Saved on this device.',
@@ -1994,7 +2291,8 @@
       setRow('Password', null, h('button', { class: 'btn ghost small', text: 'Change', onclick: () => openPasswordSheet(false) })),
       setRow('Recovery code', recoveryAt ? `Created ${fmtDate(recoveryAt.slice(0, 10))}. Use it to reset a forgotten password.` : 'Not set up yet.', codeBtn),
       setRow('Sign out', 'On this device.', h('button', { class: 'btn ghost small', text: 'Sign out', onclick: signOut })),
-      setRow('Delete account', 'Removes your account, profiles and every receipt for good.', armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
+      setRow('Delete account', 'Removes your account, profiles and every receipt for good.' + (paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
+        ? ` It doesn't cancel your ${ent.source === 'apple' ? 'App Store' : 'Google Play'} subscription, so cancel that first in ${ent.source === 'apple' ? 'your Apple Account settings' : 'Google Play'}.` : ''), armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
         await callAccount('delete_account', { confirm: 'DELETE' }, true);
         clearLocalCopy();
         if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
@@ -2302,6 +2600,11 @@
   }
   function afterLoad() {
     if (mode !== 'remote') return;
+    claimPendingInvite();
+    if (IAP && !storeSynced && session && !session.offlineOnly) {
+      storeSynced = true;
+      syncStore(false).then((r) => { if (r.found) refresh(); }).catch(() => { storeSynced = false; });
+    }
     if (!profiles.length) { maybeWelcome(); return; }
     if (ls.get('tilly-seen-version') !== APP_VERSION) { ls.set('tilly-seen-version', APP_VERSION); if (!openSheetEls().length) openSheet('sheet-new'); }
   }
@@ -2379,7 +2682,14 @@
   }
   $('mode-in').addEventListener('click', () => { authMode = 'in'; drawAuthMode(); });
   $('mode-up').addEventListener('click', () => { authMode = 'up'; drawAuthMode(); });
-  function showAuth(m) { if (m) authMode = m; drawAuthMode(); $('app').hidden = true; $('auth').hidden = false; closeSheets(); window.scrollTo(0, 0); }
+  function showAuth(m) {
+    refInfo = null; storeSynced = false;
+    const invited = !!ls.get(REF_KEY);
+    if (invited && !m) m = 'up';
+    if (m) authMode = m;
+    $('auth-invite').hidden = !invited;
+    drawAuthMode(); $('app').hidden = true; $('auth').hidden = false; closeSheets(); window.scrollTo(0, 0);
+  }
   function enterApp() {
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
     loaded = false; loadError = false; month = null; filterProfile = 'all'; heroShown = null; profiles = []; purchases = []; taxes = [];
@@ -2514,13 +2824,44 @@
       AppPlugin.exitApp();
     }).catch(() => {});
     AppPlugin.addListener('appStateChange', (st) => { if (st.isActive && mode === 'remote') backOnline(); }).catch(() => {});
+    // tilly://pro/success from the page Stripe Checkout returns to
+    AppPlugin.addListener('appUrlOpen', ({ url }) => {
+      const m = /^tilly:\/\/pro\/(success|cancel)/.exec(url || '');
+      if (!m) return;
+      awaitingCheckout = false;
+      if (Browser) Browser.close().catch(() => {});
+      if (m[1] === 'success' && mode === 'remote') afterCheckout(); else toast('Checkout cancelled. You were not charged.');
+    }).catch(() => {});
   }
+  if (Browser) Browser.addListener('browserFinished', () => {
+    if (!awaitingCheckout || mode !== 'remote') return;
+    awaitingCheckout = false;
+    refresh().then(() => { if (isPro()) toast('Welcome to Tilly Pro!'); });
+  }).catch(() => {});
+  // App Store / Google Play: purchases that finish later (Ask to Buy, pending payments, renewals)
+  if (IAP) IAP.addListener('transactionUpdated', (t) => {
+    if (mode === 'remote' && session && !session.offlineOnly && ourProduct(t)) sendPurchase(t, false).then(() => refresh()).catch(() => {});
+  }).catch(() => {});
 
   // ---------- start ----------
   drawAuthMode();
   // keep exchange rates fresh when a non-dollar currency is picked
   if (prefs.currency !== '$') loadRates(false).then((ok) => { if (ok && !$('app').hidden) { heroShown = null; render(); } });
   (async () => {
+    const q = new URLSearchParams(location.search);
+    // an invite link (?ref=CODE): keep the code until the new account has signed in
+    const refCode = (q.get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (refCode.length >= 5 && refCode.length <= 12) ls.set(REF_KEY, refCode);
+    if (q.has('ref')) { q.delete('ref'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+    // this page opened in the phone app's checkout browser: send the person back to the app
+    if (!NATIVE && q.get('from') === 'app' && q.get('pro')) {
+      const ok = q.get('pro') === 'success';
+      $('handoff-title').textContent = ok ? 'Payment done' : 'Checkout cancelled';
+      $('handoff-text').textContent = ok ? 'Head back to the Tilly app. Pro turns on in a few seconds.' : "You weren't charged. Head back to the Tilly app whenever you're ready.";
+      $('handoff-btn').href = 'tilly://pro/' + (ok ? 'success' : 'cancel');
+      $('auth').hidden = true; $('app').hidden = true; $('handoff').hidden = false;
+      return;
+    }
     const fromResetLink = /type=recovery/.test(location.hash + location.search);
     let recovering = false;
     if (window.supabase && window.supabase.createClient) {

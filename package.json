@@ -1,6 +1,6 @@
 {
   "name": "tilly",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Tilly: keep every receipt, see who spent what, and find ways to save.",
   "scripts": {
@@ -8,17 +8,21 @@
     "build": "node scripts/build-www.mjs",
     "sync": "npm run build && npx cap sync",
     "android": "npm run sync && npx cap open android",
-    "ios": "npm run sync && npx cap open ios"
+    "ios": "npm run sync && npx cap open ios",
+    "build:play": "TILLY_CHANNEL=play node scripts/build-www.mjs"
   },
   "dependencies": {
     "@capacitor-mlkit/document-scanner": "8.2.2",
     "@capacitor/android": "8.6.2",
     "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
     "@capacitor/camera": "8.2.6",
     "@capacitor/core": "8.6.2",
     "@capacitor/ios": "8.6.2",
     "@capacitor/local-notifications": "8.3.1",
     "@capacitor/network": "8.0.1",
+    "@capacitor/share": "8.0.3",
+    "@capgo/native-purchases": "8.11.0",
     "@supabase/supabase-js": "2.45.4",
     "@tesseract.js-data/eng": "1.0.0",
     "qrcode-generator": "1.4.4",

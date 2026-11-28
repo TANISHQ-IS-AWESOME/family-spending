@@ -10,3 +10,8 @@ android/capacitor-cordova-android-plugins/build/
 ios/App/Pods/
 ios/App/build/
 ios/DerivedData/
+
+# signing keys never go in the repo
+*.jks
+*.keystore
+*.p8
