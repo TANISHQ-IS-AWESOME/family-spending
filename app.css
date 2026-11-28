@@ -904,6 +904,8 @@ select.input { appearance: auto; }
 .ga-row span:not(.ga-ic) { display: block; color: var(--muted); font-size: .88rem; line-height: 1.4; margin: 2px 0 10px; }
 .ga-row .btn { width: auto; }
 .ga-row a.btn { display: inline-flex; text-decoration: none; }
+.ga-row a.btn[hidden] { display: none; }
+.ga-row .ga-soon { color: var(--accent); font-weight: 600; margin: 0; }
 .ga-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--accent); background: var(--panel); }
 .ga-ic svg.ic { width: 20px; height: 20px; }
 

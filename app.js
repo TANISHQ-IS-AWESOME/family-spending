@@ -14,8 +14,8 @@
   // Password-reset and invite links always open the web version, which works on any device.
   const RESET_URL = 'https://tanishq-is-awesome.github.io/family-spending/';
   const WEB_URL = RESET_URL;
-  // The Android app, straight from us (each GitHub release keeps the same file name)
-  const APK_URL = 'https://github.com/TANISHQ-IS-AWESOME/family-spending/releases/latest/download/tilly.apk';
+  // The Android app, straight from us: the newest GitHub release's tilly.apk
+  const RELEASE_API = 'https://api.github.com/repos/TANISHQ-IS-AWESOME/family-spending/releases/latest';
   // ---------- phone app (Capacitor) ----------
   const Cap = window.Capacitor;
   const NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
@@ -2205,8 +2205,25 @@
   window.addEventListener('appinstalled', () => { installPrompt = null; $('ga-install').hidden = true; toast('Tilly is installed'); });
   const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const IS_ANDROID = /Android/i.test(navigator.userAgent);
+  let apk = null;   // { url, version } once we know there's a release
+  async function findApk() {
+    if (apk) return apk;
+    try {
+      const r = await fetch(RELEASE_API, { headers: { accept: 'application/vnd.github+json' } });
+      if (!r.ok) return null;
+      const rel = await r.json(), a = (rel.assets || []).find((x) => x.name === 'tilly.apk');
+      if (a) apk = { url: a.browser_download_url, version: String(rel.tag_name || '').replace(/^v/, '') };
+    } catch {}
+    return apk;
+  }
+  function drawApk() {
+    $('ga-apk').hidden = !apk;
+    if (apk) { $('ga-apk').href = apk.url; $('ga-apk').textContent = `Download for Android${apk.version ? ' (' + apk.version + ')' : ''}`; }
+    $('ga-apk-soon').hidden = !!apk;
+  }
   function openGetApp() {
-    $('ga-apk').href = APK_URL;
+    drawApk();
+    findApk().then(drawApk);
     // the row for this device goes first
     const list = $('ga-list'), first = IS_ANDROID ? 'ga-android' : IS_IOS ? 'ga-ios' : 'ga-desktop';
     list.prepend($(first));
