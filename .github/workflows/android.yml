@@ -1,6 +1,7 @@
 name: Android app
 
-# Builds the Android app on every change, and publishes it when a version tag (like v2.3.1) is pushed:
+# Builds the Android app on every change. Publishing a GitHub release (or pushing a tag like v2.3.1)
+# builds the app for that version and attaches it to the release:
 #  - tilly.apk        the app people download from the website (pays with Stripe: Google Pay or any card)
 #  - tilly-play.aab   the bundle for Google Play (pays with Google Play Billing)
 # Releases are signed with your key from these repository secrets (see store/README.md):
@@ -13,6 +14,8 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['README.md', 'store/**', 'supabase/**', 'docs/**']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +54,7 @@ jobs:
             echo "TILLY_KEYSTORE=$RUNNER_TEMP/tilly.jks" >> "$GITHUB_ENV"
             echo "kind=permanent" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # (a release, or a pushed version tag)
             # no secrets yet: sign this release with a key that exists only for this run
             pass=$(openssl rand -hex 24)
             keytool -genkeypair -keystore "$RUNNER_TEMP/once.jks" -storetype PKCS12 -alias tilly -keyalg RSA -keysize 3072 \
@@ -111,4 +115,10 @@ jobs:
           else
             printf '\n\n**Note:** this build is signed with a one-time key. If a later update won\x27t install over it, uninstall Tilly first and install the new version. Your receipts are saved in your account, so nothing is lost.\n' >> "$RUNNER_TEMP/notes.md"
           fi
-          gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Tilly ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # a release published on GitHub: add the app to it
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Tilly ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi

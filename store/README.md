@@ -27,11 +27,14 @@ Signed releases need your signing key in the repository's secrets, once:
 To publish a new version: raise `versionName` in `android/app/build.gradle` and `version` in `package.json`,
 update `store/release-notes.md`, commit, then push a tag:
 
+Then publish a release on GitHub (Releases > Draft a new release, with a new tag like `v2.3.1`), or push the tag:
+
 ```
 git tag v2.3.1 && git push origin v2.3.1
 ```
 
-The **Android app** workflow builds `tilly.apk` and `tilly-play.aab`, signs them and publishes the release.
+Either way, the **Android app** workflow builds `tilly.apk` and `tilly-play.aab`, signs them and attaches them
+to the release.
 The website's download link always points at the newest release.
 
 Without the secrets, a tagged release is signed with a one-time key: it installs, but the next release can't
