@@ -8,7 +8,7 @@
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
   const COACH_FN = SUPABASE_URL + '/functions/v1/coach';
-  const APP_VERSION = '2.6';
+  const APP_VERSION = '2.6.1';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;

@@ -26,6 +26,17 @@ Then press Run in Android Studio or Xcode to put it on a phone or emulator.
 After changing `index.html`, `app.css`, `app.js` or `scan.js`, run `npm run sync` to copy the changes into both phone projects.
 If you update a library in `package.json`, run `npm run vendor` to refresh `vendor/`.
 
+## Receipt scanner
+
+`scan.js` reads receipts on the device with Tesseract (bundled in `vendor/tesseract/`, so it works offline and nothing is uploaded). Before Tesseract sees the photo, the scanner:
+
+1. turns the photo so the printed lines run level;
+2. finds the receipt: the blank gaps between printed lines are long, clean, bright runs, which a speckled counter, a hand or a table never has;
+3. measures the height of the printed text from those gaps, cuts the receipt out of the full-size photo and scales it so the text is about 40 pixels tall;
+4. straightens curled receipts band by band, and evens out shadows.
+
+The parser then works out the store (from the name and words like "Your Neighborhood Market" or "VIC savings"), the date, the items with their discounts and weights, the tax and the total, and checks them against each other (items + tax = total) to drop stray lines.
+
 ## Phone-only features
 
 - **Camera:** native camera. On Android, Google's document scanner finds the receipt's edges and flattens it first.

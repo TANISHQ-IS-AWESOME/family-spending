@@ -1,3 +1,7 @@
+## Tilly 2.6.1
+
+- **A much better scanner.** Scanning now finds the receipt in your photo, even on a busy counter, straightens curled and crumpled receipts, and reads the store, date, items, tax and total far more reliably. It's faster too.
+
 ## Tilly 2.6
 
 - **Family sharing.** Share one set of profiles, receipts, budgets and goals with your family, each on your own account. Create a family in Settings and send everyone the code.
