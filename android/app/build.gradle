@@ -7,9 +7,9 @@ android {
         applicationId "io.github.tanishqisawesome.tilly"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // 2.3 -> 203. CI can raise the code per build with TILLY_VERSION_CODE.
-        versionCode((System.getenv("TILLY_VERSION_CODE") ?: "203") as int)
-        versionName "2.3.0"
+        // 2.4 -> 204. CI raises the code per build with TILLY_VERSION_CODE.
+        versionCode((System.getenv("TILLY_VERSION_CODE") ?: "204") as int)
+        versionName "2.4.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

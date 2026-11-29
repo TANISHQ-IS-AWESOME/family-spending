@@ -917,3 +917,32 @@ select.input { appearance: auto; }
 .handoff-card p { color: var(--muted); }
 .handoff-card .btn { width: 100%; }
 .receipt.sub-hero { container-type: inline-size; }
+
+/* ===== 2.4: profile tabs. Everyone together, or one person at a time, on every screen ===== */
+.top { flex-wrap: wrap; row-gap: 10px; }
+/* the brand and the month picker share the first row; only the profile tabs drop below */
+.top .top-right { flex: 1 1 0%; justify-content: flex-end; }
+.who-tabs { flex: 1 0 100%; order: 3; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  margin: 0 calc(-1 * var(--gutter-r)) -2px calc(-1 * var(--gutter-l)); padding: 1px var(--gutter-r) 2px var(--gutter-l); }
+.who-tabs[hidden] { display: none; }
+.who-tabs::-webkit-scrollbar { display: none; }
+.who { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 15px 4px 5px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 700; font-size: .92rem; white-space: nowrap;
+  transition: background-color .15s, border-color .15s, color .15s; }
+.who:hover { color: var(--ink); }
+.who[aria-selected="true"] { color: var(--ink); border-color: var(--c); background: color-mix(in srgb, var(--c) 15%, var(--panel)); }
+.who-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 800;
+  background: color-mix(in srgb, var(--c) 28%, var(--soft)); color: var(--ink); }
+.who[aria-selected="true"] .who-av { background: var(--c); color: var(--on-color); }
+.who-dots { display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center; }
+.who-dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--c); border: 2px solid var(--panel); margin-left: -6px; }
+.who-dots i:first-child { margin-left: 0; }
+.who[aria-selected="true"] .who-dots i { border-color: color-mix(in srgb, var(--accent) 15%, var(--panel)); }
+.shared-note { display: flex; gap: 8px; align-items: center; }
+.shared-note svg.ic { width: 16px; height: 16px; flex: none; }
+@media (min-width: 64rem) {
+  /* wide screens: the profile tabs sit left of the month picker */
+  .top { flex-wrap: nowrap; }
+  .who-tabs { flex: 1 1 auto; order: 0; margin: 0; padding: 1px 0 2px; }
+  .top .top-right { flex: 0 0 auto; }
+}

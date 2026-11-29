@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
 <script>try{var a=localStorage.getItem('tilly-accent');if(a&&a!=='gold'&&a!=='blue')document.documentElement.setAttribute('data-accent',a);}catch(e){}</script>
-<link rel="stylesheet" href="app.css?v=202611281938">
+<link rel="stylesheet" href="app.css?v=202611290018">
 </head>
 <body>
 
@@ -127,6 +127,7 @@
       <label class="pill-select" for="month"><select id="month" aria-label="Month"></select></label>
       <button class="icon-btn" id="open-settings" type="button" aria-label="Settings"><span data-ic="gear"></span></button>
     </div>
+    <div class="who-tabs" id="who-tabs" role="tablist" aria-label="Whose spending to show" hidden></div>
   </header>
   <div class="offline-banner" id="offline-banner" hidden role="status"></div>
   <div class="demo-banner" id="demo-banner" hidden>
@@ -437,13 +438,13 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.3</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.4</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="profiles"></span><div><strong>A tab for each person</strong><span>Tap a name at the top to see only their receipts, totals, insights and budget on every screen. Everyone still shows all of you together.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--good)" data-ic="gift"></span><div><strong>Give a month, get a month</strong><span>Invite friends from Settings. When one joins and adds 3 receipts, you both get a month of Pro free, up to 12 months.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="star"></span><div><strong>Pay your way</strong><span>Get Pro with Apple Pay, Google Pay or any card, or through the App Store and Google Play in the phone apps.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="phone"></span><div><strong>Tilly for Android</strong><span>Download the Android app from Settings > Get the app. Your account and receipts come with you.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="spark"></span><div><strong>Midnight and gold</strong><span>Tilly is dark all the time now: charcoal everywhere, a gold till and buttons, and green for money you could save.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="piggy"></span><div><strong>Ways to save</strong><span>Insights finds fees, pricey stores and categories running high, with what each change would save.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
@@ -517,10 +518,10 @@
 <div class="toast" id="toast" hidden role="status"></div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202611281938"></script>
-<script src="vendor/qrcode.js?v=202611281938"></script>
-<script src="vendor/supabase.js?v=202611281938"></script>
-<script src="scan.js?v=202611281938"></script>
-<script src="app.js?v=202611281938"></script>
+<script src="vendor/capacitor.js?v=202611290018"></script>
+<script src="vendor/qrcode.js?v=202611290018"></script>
+<script src="vendor/supabase.js?v=202611290018"></script>
+<script src="scan.js?v=202611290018"></script>
+<script src="app.js?v=202611290018"></script>
 </body>
 </html>

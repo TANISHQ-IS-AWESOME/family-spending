@@ -7,7 +7,7 @@
   const BILLING_FN = SUPABASE_URL + '/functions/v1/billing';
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
-  const APP_VERSION = '2.3';
+  const APP_VERSION = '2.4';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
@@ -208,9 +208,26 @@
   let profiles = [], purchases = [], taxes = [], subscriptions = [], budgets = [], goals = [], ent = null, loaded = false, loadError = false, imported = true, recoveryAt = null;
   let payments = null, demoPro = true, planSeg = 'budgets', editingSlip = null, showHiddenTips = false;
   let offline = false, syncing = false, pendingCount = 0;
-  let tab = 'home', month = null, filterProfile = 'all', query = '', editing = false, storeSort = 'high', heroShown = null;
+  let tab = 'home', month = null, filterProfile = 'all', whoRestored = false, query = '', editing = false, storeSort = 'high', heroShown = null;
   const openCats = new Set();
   const profileById = (id) => profiles.find((p) => p.id === id);
+  // Profile tabs: Everyone shows the household together; picking a person shows only their spending on
+  // every screen. While a person's tab draws, the lists below hold just their rows, and `real` keeps the
+  // whole household's (budgets always count from it).
+  let real = null;
+  const allData = () => real || { profiles, purchases, taxes, subscriptions };
+  const scopeId = () => (filterProfile !== 'all' && allData().profiles.some((p) => p.id === filterProfile) ? filterProfile : null);
+  function scoped(fn) {
+    const id = scopeId();
+    if (!id || real) return fn();
+    real = { profiles, purchases, taxes, subscriptions };
+    profiles = real.profiles.filter((p) => p.id === id);
+    purchases = real.purchases.filter((p) => p.profile_id === id);
+    taxes = real.taxes.filter((t) => t.profile_id === id);
+    subscriptions = real.subscriptions.filter((x) => x.profile_id === id);
+    try { return fn(); } finally { ({ profiles, purchases, taxes, subscriptions } = real); real = null; }
+  }
+  const whoKey = () => 'tilly-who-' + (userId() || mode);
   const pColor = (id) => colorVar((profileById(id) || {}).color);
   const inMonth = (d) => month === 'all' || month == null || (d || '').slice(0, 7) === month;
 
@@ -529,6 +546,7 @@
       const months = monthList();
       if (month == null) month = prefs.start === 'all' ? 'all' : months[0] || 'all';
       else if (month !== 'all' && !months.includes(month)) month = months[0] || 'all';
+      if (!whoRestored) { whoRestored = true; filterProfile = ls.get(whoKey()) || 'all'; }
       if (filterProfile !== 'all' && !profileById(filterProfile)) filterProfile = 'all';
     } catch (e) {
       console.error(e);
@@ -701,19 +719,20 @@
   // The month's receipt prints out of a till at the top. It prints once per visit; after that it's just there.
   let printed = false;
   function homeWidgets() {
-    const ws = [], tb = budgets.find((b) => b.scope === 'total'), goPlan = () => { planSeg = 'budgets'; setTab('plan'); };
-    if (tb) {
+    const ws = [], tb = mainBudget(), goPlan = () => { planSeg = 'budgets'; setTab('plan'); };
+    const who = scopeId() && profileById(scopeId());
+    if (tb && budgetLive(tb)) {
       const st = budgetState(tb);
       ws.push(h('button', { class: 'widget w-budget ' + st.status, onclick: goPlan },
-        h('span', { class: 'w-label' }, h('i', { class: 'w-dot', 'aria-hidden': 'true' }), `${MONTHS[new Date().getMonth()]} budget`),
+        h('span', { class: 'w-label' }, h('i', { class: 'w-dot', 'aria-hidden': 'true' }), who ? `${who.name}'s budget` : `${MONTHS[new Date().getMonth()]} budget`),
         h('span', { class: 'w-value' }, moneyWhole(Math.abs(st.left)), h('small', { text: st.left >= 0 ? ' left' : ' over' })),
         budgetBar(tb, st),
         h('span', { class: 'w-sub', text: st.left > 0 && st.daysLeft ? `${moneyWhole(st.perDay)} a day for ${plural(st.daysLeft, 'day')}` : STATUS_TXT[st.status] })));
     } else {
       ws.push(h('button', { class: 'widget w-empty', onclick: goPlan },
-        h('span', { class: 'w-label' }, icon('target'), 'Monthly budget'),
-        h('span', { class: 'w-value small', text: 'Set a budget' }),
-        h('span', { class: 'w-sub', text: 'See what you can spend each day.' })));
+        h('span', { class: 'w-label' }, icon('target'), who ? `${who.name}'s budget` : 'Monthly budget'),
+        h('span', { class: 'w-value small', text: who ? `Give ${who.name} a budget` : 'Set a budget' }),
+        h('span', { class: 'w-sub', text: who ? (isPro() ? `See what ${who.name} can spend each day.` : 'A budget for each person comes with Pro.') : 'See what you can spend each day.' })));
     }
     const tips = visibleTips(), total = tips.reduce((t, x) => t + (x.save || 0), 0), top = tips.find((x) => x.save >= 1) || tips[0];
     ws.push(h('button', { class: 'widget w-save', onclick: () => setTab('insights') },
@@ -739,7 +758,7 @@
   function receiptRow(s) {
     const p = profileById(s.profile_id) || { name: '?', color: 'blue' }, c = colorVar(p.color);
     const total = r2(sum(s.items, 'price') + sum(s.taxes, 'tax'));
-    return h('button', { class: 'rrow', onclick: () => { filterProfile = 'all'; query = (s.store || '').toLowerCase(); setTab('receipts'); } },
+    return h('button', { class: 'rrow', onclick: () => { query = (s.store || '').toLowerCase(); setTab('receipts'); } },
       avatar(s.store || '?', c),
       h('span', { class: 'rrow-main' }, h('b', { text: s.store || 'No store' }), h('small', null, h('span', { class: 'who', c }, dot(c), p.name), `${fmtDate(s.date)}, ${plural(s.items.length, 'item')}`)),
       h('span', { class: 'rrow-amt', text: money(total) }));
@@ -761,17 +780,18 @@
     const range = dates.length ? (dates[0] === dates[dates.length - 1] ? fmtDate(dates[0]) : `${fmtDate(dates[0])} – ${fmtDate(dates[dates.length - 1])}`) : fmtMonth(month);
     const totals = profiles.map((p) => ({ p, total: sum(ps.filter((x) => x.profile_id === p.id), 'price'), n: ps.filter((x) => x.profile_id === p.id).length }));
     const pos = totals.filter((t) => t.total > 0), posSum = pos.reduce((s, t) => s + t.total, 0);
+    const who = scopeId() && profileById(scopeId());
 
     const num = h('p', { class: 'receipt-num' });
     const split = h('div', { class: 'split', role: 'img', 'aria-label': 'Share of spending by profile' }, pos.map((t) => h('i', { c: colorVar(t.p.color), style: { width: (t.total / posSum) * 100 + '%' }, title: `${t.p.name} ${money(t.total)}` })));
     const receipt = h('section', { class: 'receipt' + (printed || reduceMotion ? '' : ' printing'), id: 'hero' },
-      h('div', { class: 'receipt-top' }, h('span', { text: 'Tilly' }), h('span', { text: range })),
-      h('p', { class: 'receipt-label', text: `Total spent, ${fmtMonth(month)}` }),
+      h('div', { class: 'receipt-top' }, h('span', { text: who ? who.name : 'Tilly' }), h('span', { text: range })),
+      h('p', { class: 'receipt-label', text: who ? `${who.name} spent, ${fmtMonth(month)}` : `Total spent, ${fmtMonth(month)}` }),
       num,
       h('p', { class: 'receipt-break', text: ps.length ? `items ${money(items)} + tax ${money(tax)}` : 'No receipts yet. Tap + to add one.' }),
       h('hr', { class: 'rule' }),
-      pos.length ? split : null,
-      pos.length ? h('div', { class: 'split-key' }, pos.map((t) => h('span', null, dot(colorVar(t.p.color)), t.p.name, h('b', { text: pct(t.total, posSum) + '%' })))) : null,
+      pos.length && !who ? split : null,
+      pos.length && !who ? h('div', { class: 'split-key' }, pos.map((t) => h('span', null, dot(colorVar(t.p.color)), t.p.name, h('b', { text: pct(t.total, posSum) + '%' })))) : null,
       ps.length ? h('button', { class: 'barcode-btn', type: 'button', 'aria-label': 'Show a QR code of this month\'s totals', onclick: () => openQr(month, ps, ts) },
         h('div', { class: 'barcode', 'aria-hidden': 'true' }), h('span', { text: 'Tap to share' })) : h('div', { class: 'barcode', 'aria-hidden': 'true' }));
     printed = true;
@@ -780,10 +800,11 @@
       h('div', { class: 'till' }, h('span', { class: 'till-slot', 'aria-hidden': 'true' }), h('div', { class: 'paper' }, receipt)),
       h('div', { class: 'home-side' }, homeWidgets(), homeCategories(ps), recapCard())));
 
-    out.push(h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Who spent what' }), h('span', { class: 'note', text: 'Before tax' })));
+    // on Everyone, a card for each person (tap one to open their tab)
+    if (!who) out.push(h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Who spent what' }), h('span', { class: 'note', text: 'Before tax' })));
     const max = Math.max(1, ...totals.map((t) => t.total));
-    out.push(h('div', { class: 'pscroll', role: 'list' },
-      totals.map((t) => h('button', { class: 'pcard', role: 'listitem', c: colorVar(t.p.color), onclick: () => { filterProfile = t.p.id; setTab('receipts'); } },
+    if (!who) out.push(h('div', { class: 'pscroll', role: 'list' },
+      totals.map((t) => h('button', { class: 'pcard', role: 'listitem', c: colorVar(t.p.color), 'aria-label': `${t.p.name}: open ${t.p.name}'s tab`, onclick: () => setWho(t.p.id) },
         avatar(t.p.name, colorVar(t.p.color), 'round solid'),
         h('span', { class: 'pcard-name', text: t.p.name }),
         h('span', { class: 'pcard-amt', text: money(t.total) }),
@@ -792,8 +813,8 @@
       h('button', { class: 'pcard new', role: 'listitem', onclick: () => openProfileSheet(null) }, h('span', { class: 'plus' }, icon('plus')), h('span', { text: 'New profile' }), !isPro() && profiles.length >= FREE_PROFILES ? proChip('tiny') : null)));
 
     const slips = buildSlips(ps, ts).slice(0, 5);
-    out.push(h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Latest receipts' }), slips.length ? h('button', { class: 'link', text: 'See all', onclick: () => { filterProfile = 'all'; setTab('receipts'); } }) : null));
-    out.push(slips.length ? h('div', { class: 'rlist' }, slips.map(receiptRow)) : h('div', { class: 'card empty', text: `Nothing in ${fmtMonth(month)} yet. Tap + to add a receipt.` }));
+    out.push(h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s latest receipts` : 'Latest receipts' }), slips.length ? h('button', { class: 'link', text: 'See all', onclick: () => setTab('receipts') }) : null));
+    out.push(slips.length ? h('div', { class: 'rlist' }, slips.map(receiptRow)) : h('div', { class: 'card empty', text: who ? `Nothing for ${who.name} in ${fmtMonth(month)} yet. Tap + to add a receipt.` : `Nothing in ${fmtMonth(month)} yet. Tap + to add a receipt.` }));
     return out;
   }
 
@@ -807,19 +828,19 @@
       const its = s.items.filter((i) => i.item.toLowerCase().includes(query) || catInfo(i.category).name.toLowerCase().includes(query));
       return its.length ? { ...s, items: its, taxes: [], partial: true } : null;
     }).filter(Boolean);
-    if (!list.length) box.append(h('div', { class: 'card empty', text: query ? 'No items match that search.' : `No receipts in ${fmtMonth(month)}. Tap + to add one.` }));
+    const who = scopeId() && allData().profiles.find((p) => p.id === scopeId());
+    if (!list.length) box.append(h('div', { class: 'card empty', text: query ? 'No items match that search.' : who ? `No receipts for ${who.name} in ${fmtMonth(month)}. Tap + to add one.` : `No receipts in ${fmtMonth(month)}. Tap + to add one.` }));
     for (const s of list) box.append(slipEl(s, { edit: editing }));
     return box;
   }
   function viewReceipts() {
-    const chip = (id, label, c) => h('button', { class: 'chip', c, 'aria-pressed': String(filterProfile === id), onclick: () => { filterProfile = id; render(); } }, c ? dot(c) : null, label);
+    const who = scopeId() && profileById(scopeId());
     const search = h('input', { class: 'input search', id: 'receipt-search', type: 'search', placeholder: 'Search items, stores, categories', 'aria-label': 'Search receipts', value: query });
     search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); $('slip-list').replaceWith(receiptList()); });
     const mine = (x) => inMonth(x.date) && (filterProfile === 'all' || x.profile_id === filterProfile);
     const total = r2(sum(purchases.filter(mine), 'price') + sum(taxes.filter(mine), 'tax'));
     return [
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Receipts' }), h('span', { class: 'note mono', text: money(total) + ' with tax' })),
-      h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter by profile' }, chip('all', 'Everyone'), profiles.map((p) => chip(p.id, p.name, colorVar(p.color)))),
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s receipts` : 'Receipts' }), h('span', { class: 'note mono', text: money(total) + ' with tax' })),
       h('div', { class: 'tools' }, search, h('button', { class: 'toggle', 'aria-pressed': String(editing), text: editing ? 'Done' : 'Edit', onclick: () => { editing = !editing; render(); } })),
       receiptList(),
     ];
@@ -828,13 +849,15 @@
   // ---------- INSIGHTS ----------
   function viewInsights() {
     const ps = purchases.filter((p) => inMonth(p.date)), ts = taxes.filter((t) => inMonth(t.date));
-    if (!purchases.length) return [h('div', { class: 'card empty', text: 'Insights show up here once you add a receipt.' })];
+    const who = scopeId() && profileById(scopeId());
+    if (!purchases.length) return [h('div', { class: 'card empty', text: who ? `${who.name}'s insights show up here once ${who.name} has a receipt.` : 'Insights show up here once you add a receipt.' })];
     const all = sum(ps, 'price');
     const totalOf = (key) => r2(sum(purchases.filter((p) => p.date.slice(0, 7) === key), 'price') + sum(taxes.filter((t) => t.date.slice(0, 7) === key), 'tax'));
     const prevKey = month === 'all' ? null : iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 2, 1)).slice(0, 7);
     const prevPs = prevKey ? purchases.filter((p) => p.date.slice(0, 7) === prevKey) : [];
     const prevName = prevKey ? MONTHS[+prevKey.slice(5, 7) - 1] : '';
-    const legend = () => h('div', { class: 'legend' }, profiles.map((p) => h('span', null, dot(colorVar(p.color)), p.name)));
+    const legend = () => (who ? null : h('div', { class: 'legend' }, profiles.map((p) => h('span', null, dot(colorVar(p.color)), p.name))));
+    const splitNote = who ? 'Before tax.' : 'Before tax, split by profile.';
 
     // ---- overview ----
     const now = new Date(), thisKey = iso(now).slice(0, 7);
@@ -934,7 +957,7 @@
       const i = sum(ps.filter((x) => x.profile_id === p.id), 'price'), t = sum(ts.filter((x) => x.profile_id === p.id), 'tax');
       stats.append(stat('', h('span', { class: 'nm' }, dot(colorVar(p.color)), h('b', { text: p.name })), money(i), money(t), money(r2(i + t))));
     }
-    stats.append(stat('total', h('span', { text: 'Everyone' }), money(all), money(sum(ts, 'tax')), money(r2(all + sum(ts, 'tax')))));
+    if (!who) stats.append(stat('total', h('span', { text: 'Everyone' }), money(all), money(sum(ts, 'tax')), money(r2(all + sum(ts, 'tax')))));
 
     // months
     const mm = new Map();
@@ -954,7 +977,7 @@
       avatar(r.k, 'var(--accent)'), h('span', { class: 'store-name', text: r.k }), h('span', { class: 'store-amt', text: money(r.total) }),
       h('div', { class: 'track' }, profiles.filter((p) => r.by[p.id] > 0).map((p) => h('i', { c: colorVar(p.color), style: { width: (r.by[p.id] / smax) * 100 + '%' }, title: `${p.name} ${money(r2(r.by[p.id]))}` }))))));
     const sortSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Sort stores' }, [['high', 'Most'], ['low', 'Least'], ['az', 'A–Z']].map(([k, label]) => h('button', { 'aria-pressed': String(storeSort === k), text: label, onclick: () => { storeSort = k; render(); } })));
-    const storeCard = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'By store' }), h('p', { class: 'note', text: 'Before tax, split by profile.' })), sortSeg), srows.length ? stores : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend());
+    const storeCard = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'By store' }), h('p', { class: 'note', text: splitNote })), sortSeg), srows.length ? stores : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend());
 
     const drows = group((p) => p.date).sort((a, b) => a.k.localeCompare(b.k)), dmax = Math.max(1, ...drows.map((r) => r.total));
     const days = h('div', { class: 'days' }, drows.map((r) => h('div', { class: 'day', title: `${fmtDate(r.k)}: ${money(r.total)}` },
@@ -963,7 +986,7 @@
       h('span', { class: 'day-lbl', text: fmtDate(r.k) }))));
 
     return [
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Insights' }), h('span', { class: 'note', text: fmtMonth(month) })),
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s insights` : 'Insights' }), h('span', { class: 'note', text: fmtMonth(month) })),
       savingsCard(),
       overview,
       highlights,
@@ -972,7 +995,7 @@
       card('By category', `Before tax${prevPs.length ? `, with the change from ${prevName}` : ''}. Tap a category to see what's in it.`, cats),
       buys,
       storeCard,
-      card('By day', 'Before tax, split by profile.', drows.length ? days : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend()),
+      card('By day', splitNote, drows.length ? days : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend()),
       card('Tax', 'Sales tax from receipts, kept separate from item totals.', stats),
       card('Month by month', 'With tax. Tap a month to view it.', months),
       h('section', { class: 'card report-card' },
@@ -1055,7 +1078,7 @@
     $('sub-start').value = s ? s.start_date : iso(new Date());
     $('sub-start-label').textContent = s ? 'Started' : 'First charge';
     subCadence = s ? s.cadence : 'monthly'; subActive = s ? s.active : true;
-    subFor = s ? s.profile_id : (subFor && profileById(subFor) ? subFor : profiles[0].id);
+    subFor = s ? s.profile_id : scopeId() || (subFor && profileById(subFor) ? subFor : profiles[0].id);
     subCat.value = s ? catInfo(s.category).name : 'Bills';
     $('sub-active-row').hidden = !s;
     $('sub-err').textContent = '';
@@ -1395,12 +1418,14 @@
   const thisMonth = () => iso(new Date()).slice(0, 7);
   const daysIn = (key) => new Date(+key.slice(0, 4), +key.slice(5, 7), 0).getDate();
   function spentFor(b, key) {
-    const ps = purchases.filter((p) => p.date.slice(0, 7) === key), ts = taxes.filter((t) => t.date.slice(0, 7) === key);
+    const d = allData();
+    const ps = d.purchases.filter((p) => p.date.slice(0, 7) === key), ts = d.taxes.filter((t) => t.date.slice(0, 7) === key);
     if (b.scope === 'category') return r2(sum(ps.filter((p) => catInfo(p.category).name === b.target), 'price'));
     if (b.scope === 'profile') return r2(sum(ps.filter((p) => p.profile_id === b.target), 'price') + sum(ts.filter((t) => t.profile_id === b.target), 'tax'));
     return r2(sum(ps, 'price') + sum(ts, 'tax'));
   }
-  const budgetLive = (b) => b.scope === 'total' || (isPro() && (b.scope !== 'profile' || !!profileById(b.target)));
+  const budgetLive = (b) => b.scope === 'total' || (isPro() && (b.scope !== 'profile' || allData().profiles.some((p) => p.id === b.target)));
+  const mainBudget = () => { const id = scopeId(); return id ? budgets.find((b) => b.scope === 'profile' && b.target === id) : budgets.find((b) => b.scope === 'total'); };
   function budgetState(b, key = thisMonth()) {
     const spent = spentFor(b, key), isNow = key === thisMonth(), n = daysIn(key);
     const day = isNow ? new Date().getDate() : n, frac = day / n;
@@ -1414,7 +1439,7 @@
   const statusColor = (st) => (st === 'over' ? 'var(--bad)' : st === 'fast' || st === 'close' ? 'var(--warn)' : 'var(--good)');
   // average monthly spending for a budget over the last few full months that have receipts
   function monthlyAverage(b, n = 3) {
-    const now = new Date(), have = new Set(purchases.map((p) => p.date.slice(0, 7)));
+    const now = new Date(), have = new Set(allData().purchases.map((p) => p.date.slice(0, 7)));
     const keys = []; for (let i = 1; i <= n; i++) keys.push(iso(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7));
     const ks = keys.filter((k) => have.has(k));
     return ks.length ? ks.reduce((t, k) => t + spentFor(b, k), 0) / ks.length : 0;
@@ -1443,7 +1468,26 @@
         h('p', { class: 'bud-day', text: allowance(st) }),
         h('button', { class: 'link', text: 'Change amount', onclick: () => openBudgetSheet(b) })));
   }
+  function personBudget(id) {
+    const p = profileById(id), b = budgets.find((x) => x.scope === 'profile' && x.target === id), pro = isPro();
+    const out = [h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: `${p.name}'s budget` }))];
+    if (b && budgetLive(b)) out.push(totalBudgetCard(b));
+    else if (b) out.push(h('section', { class: 'card teaser' },
+      h('div', { class: 'card-head' }, h('div', null, h('h2', { text: `${p.name}'s budget is paused` }), h('p', { class: 'note', text: `${moneyWhole(b.amount)} a month. A budget for each person comes back with Pro.` })), proChip()),
+      h('button', { class: 'btn primary', text: 'See Pro', onclick: () => openPaywall('budgets') })));
+    else {
+      const avg = monthlyAverage({ scope: 'profile', target: id }), sugg = avg >= 20 ? Math.max(10, Math.round((avg * 0.95) / 10) * 10) : 0;
+      out.push(h('section', { class: 'card welcome' },
+        avatar(p.name, colorVar(p.color), 'xl round solid'),
+        h('h2', { text: `Give ${p.name} a budget` }),
+        h('p', { text: sugg ? `${p.name} has spent about ${money(avg)} a month lately. A budget of ${moneyWhole(sugg)} would save about ${moneyWhole(avg - sugg)} a month, and Tilly shows what's left each day.` : `Pick an amount for ${p.name} each month. Tilly shows what's left and how much ${p.name} can spend each day.` }),
+        h('button', { class: 'btn ' + (pro ? 'primary' : 'ghost'), onclick: () => openBudgetSheet(null, 'profile', id, sugg || null) }, pro ? (sugg ? `Set a ${moneyWhole(sugg)} budget` : 'Set a budget') : 'Try it with Pro', pro ? null : proChip('tiny'))));
+    }
+    out.push(h('p', { class: 'note center', text: 'Budgets for everyone together and for each category are on the Everyone tab.' }));
+    return out;
+  }
   function viewBudgets() {
+    if (scopeId()) return personBudget(scopeId());
     const total = budgets.find((b) => b.scope === 'total');
     const others = budgets.filter((b) => b.scope !== 'total' && (b.scope !== 'profile' || profileById(b.target)));
     const out = [h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: `${MONTHS[new Date().getMonth()]} budgets` }),
@@ -1987,7 +2031,8 @@
   function viewPlan() {
     const seg = h('div', { class: 'seg wide three plan-seg', role: 'tablist', 'aria-label': 'Plan' },
       [['budgets', 'Budgets'], ['goals', 'Goals'], ['subs', 'Subscriptions']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(planSeg === k), text: t, onclick: () => { planSeg = k; render(); } })));
-    return [h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Plan' })), seg, ...(planSeg === 'goals' ? viewGoals() : planSeg === 'subs' ? viewSubs() : viewBudgets())];
+    const shared = planSeg === 'goals' && scopeId() ? h('p', { class: 'note shared-note' }, icon('profiles'), 'Savings goals are shared by everyone, so they look the same on every tab.') : null;
+    return [h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Plan' })), seg, shared, ...(planSeg === 'goals' ? viewGoals() : planSeg === 'subs' ? viewSubs() : viewBudgets())];
   }
 
   // ---------- SETTINGS ----------
@@ -2355,10 +2400,43 @@
     $('month').closest('.pill-select').hidden = tab === 'plan' || tab === 'settings';
     $('pro-badge').hidden = !isPro(); $('pro-badge-side').hidden = !isPro();
     view.dataset.tab = tab; document.body.dataset.tab = tab;
-    const kids = tab === 'receipts' ? viewReceipts() : tab === 'insights' ? viewInsights() : tab === 'settings' ? viewSettings() : tab === 'plan' ? viewPlan() : viewHome();
+    renderWho();
+    const draw = () => (tab === 'receipts' ? viewReceipts() : tab === 'insights' ? viewInsights() : tab === 'settings' ? viewSettings() : tab === 'plan' ? viewPlan() : viewHome());
+    const kids = tab === 'settings' ? draw() : scoped(draw);
     view.replaceChildren(...kids.filter(Boolean));
     if (keepFocus && $('receipt-search')) { const i = $('receipt-search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   }
+  function renderWho() {
+    const bar = $('who-tabs'), show = loaded && profiles.length > 1 && tab !== 'settings';
+    bar.hidden = !show;
+    document.body.classList.toggle('has-who', show);
+    if (!show) return;
+    const cur = scopeId() || 'all';
+    const tabBtn = (id, label, c, mark) => h('button', { type: 'button', role: 'tab', class: 'who', c, id: 'who-' + id, 'aria-selected': String(cur === id), tabindex: cur === id ? '0' : '-1', onclick: () => setWho(id) }, mark, h('span', { class: 'who-name', text: label }));
+    bar.replaceChildren(
+      tabBtn('all', 'Everyone', 'var(--accent)', h('span', { class: 'who-dots', 'aria-hidden': 'true' }, profiles.slice(0, 3).map((p) => h('i', { c: colorVar(p.color) })))),
+      ...profiles.map((p) => tabBtn(p.id, p.name, colorVar(p.color), h('span', { class: 'who-av', 'aria-hidden': 'true', text: initial(p.name) }))));
+    const on = bar.querySelector('[aria-selected="true"]');
+    if (on) { const l = on.offsetLeft - 12, r = on.offsetLeft + on.offsetWidth + 12; if (l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, l); }
+  }
+  function setWho(id) {
+    if ((scopeId() || 'all') === id) return;
+    const hadFocus = !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#who-tabs'));
+    filterProfile = id; editing = false;
+    ls.set(whoKey(), id);
+    render();
+    window.scrollTo(0, 0);
+    if (hadFocus) { const t = $('who-' + id); if (t) t.focus(); }
+  }
+  // arrow keys move between the profile tabs
+  $('who-tabs').addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const all = [...$('who-tabs').querySelectorAll('[role="tab"]')], i = all.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
+    all[j].click();
+  });
   function setTab(name) {
     if (name === 'profiles') name = 'settings';
     if (['subs', 'budgets', 'goals'].includes(name)) { planSeg = name; name = 'plan'; }
@@ -2370,7 +2448,7 @@
     render();
     if (changed) window.scrollTo(0, 0);
   }
-  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.tab === 'receipts' && tab !== 'receipts') filterProfile = 'all'; setTab(b.dataset.tab); }));
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
   $('month').addEventListener('change', (e) => { month = e.target.value; render(); });
   $('open-settings').addEventListener('click', () => setTab('settings'));
   $('pro-badge').addEventListener('click', () => setTab('settings'));
@@ -2460,7 +2538,7 @@
     $('r-tax').value = slip ? inCur(sum(slip.taxes, 'tax')).toFixed(CUR[cur()].dp) : '0';
     if (slip) for (const it of slip.items.slice().sort((a, b) => String(a.item).localeCompare(String(b.item)))) addLine(it.item, inCur(it.price), it.category);
     $('save-status').textContent = ''; $('save-status').className = 'status';
-    addFor = slip ? slip.profile_id : filterProfile !== 'all' && tab === 'receipts' ? filterProfile : profiles.length === 1 ? profiles[0].id : null;
+    addFor = slip ? slip.profile_id : scopeId() || (profiles.length === 1 ? profiles[0].id : null);
     drawAddWho();
     showReview(!!slip);
     openSheet('sheet-add');
@@ -2709,7 +2787,7 @@
   }
   function enterApp() {
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
-    loaded = false; loadError = false; month = null; filterProfile = 'all'; heroShown = null; profiles = []; purchases = []; taxes = [];
+    loaded = false; loadError = false; month = null; filterProfile = 'all'; whoRestored = false; heroShown = null; profiles = []; purchases = []; taxes = [];
     budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; showHiddenTips = false;
     setTab(mode === 'demo' ? 'home' : location.hash.slice(1) || 'home');
     refresh();
