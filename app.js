@@ -7,7 +7,8 @@
   const BILLING_FN = SUPABASE_URL + '/functions/v1/billing';
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
-  const APP_VERSION = '2.4';
+  const COACH_FN = SUPABASE_URL + '/functions/v1/coach';
+  const APP_VERSION = '2.5';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
@@ -76,6 +77,9 @@
     gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7.5"/><path d="M12 8.5V21"/><path d="M12 8.5C10.6 5 6.5 4.6 6.5 7s3.5 1.5 5.5 1.5zM12 8.5c1.4-3.5 5.5-3.9 5.5-1.5s-3.5 1.5-5.5 1.5z"/>',
     share: '<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>',
+    coach: '<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5z"/><path d="M12.5 8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    send: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
+    map: '<path d="M9 4.5l-5 2v13l5-2 6 2 5-2v-13l-5 2z"/><path d="M9 4.5v13M15 6.5v13"/>',
     doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.6 6.6l8.4 6.4 8.4-6.4"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -2244,6 +2248,331 @@
     return h('section', { class: 'card invite-card' }, ...parts);
   }
 
+  // ---------- TILLY COACH ----------
+  // Answers come from Claude through the coach function when it's switched on and the person is signed in.
+  // Otherwise (the demo, offline, or before the coach is set up) they come from the guide below.
+  const COACH_ACTIONS = {
+    add_receipt: ['Add a receipt', () => openAdd()], receipts: ['Open receipts', () => setTab('receipts')],
+    budgets: ['Open budgets', () => setTab('budgets')], goals: ['Open goals', () => setTab('goals')],
+    subscriptions: ['Open subscriptions', () => setTab('subs')], insights: ['Open insights', () => setTab('insights')],
+    invite: ['Invite friends', () => openInvite()], pro: ['See Tilly Pro', () => openPaywall()],
+    profiles: ['Open profiles', () => setTab('settings')], settings: ['Open settings', () => setTab('settings')],
+    tour: ['Take the tour', () => startTour()], support: ['Contact support', () => openSupport()],
+    get_app: ['Get the app', () => openGetApp()],
+  };
+  // [words that point to the answer, answer, screen to offer]. More specific questions come first: ties go to the earlier one.
+  const COACH_GUIDE = [
+    [['cancel', 'refund', 'unsubscribe', 'stop paying', 'end my plan'], 'To cancel Tilly Pro on the website, go to Settings > Tilly Pro > Manage subscription. If you subscribed in the App Store, cancel in iPhone Settings > your name > Subscriptions, and for Google Play, under Payments & subscriptions in the Play Store. Pro stays on until the end of the period you paid for.', 'settings'],
+    [['restore', 'new phone', 'reinstall', 'lost pro', 'other device', 'switch phones', 'pro is gone', 'missing pro'], 'Pro belongs to your Tilly account, so just sign in on the new device. If you subscribed in the App Store or Google Play while signed in to a different Tilly account, open the Pro screen and tap Restore purchases.', 'pro'],
+    [['delete account', 'delete my account', 'close account', 'close my account', 'remove my account', 'erase everything'], 'Settings > Account > Delete account removes your account and everything in it for good. It stops a subscription you pay for on the website, but cancel an App Store or Google Play subscription in the store first.', 'settings'],
+    [['password', 'forgot', 'reset', 'recovery', 'locked out', 'sign in', 'log in', 'login', 'can t sign'], 'On the sign-in screen, tap Forgot password and use the recovery code you saved when you signed up. You can make a new recovery code or change your password in Settings > Account.', 'settings'],
+    [['invite', 'refer', 'referral', 'friend', 'free month', 'invite code', 'give a month'], 'Share your invite link from Settings. A friend who joins with it gets a month of Pro free right away, and once they\'ve added 3 receipts you get a month free too, up to 12 months. If you\'re paying, your free months wait until your plan ends.', 'invite'],
+    [['apple pay', 'google pay', 'credit card', 'debit card', 'card', 'payment method', 'pay', 'checkout', 'paypal'], 'On the website and the Android app from our site, checkout takes Apple Pay, Google Pay or any credit or debit card. In the iPhone app you pay through the App Store, and in the Google Play app through Google Play.', 'pro'],
+    [['currency', 'euro', 'pound', 'rupee', 'yen', 'dollar', 'exchange rate', 'convert'], 'Pick your currency in Settings > Preferences. Tilly converts amounts to it using current exchange rates.', 'settings'],
+    [['export', 'csv', 'json', 'backup', 'back up', 'download my data', 'pdf', 'report', 'print', 'spreadsheet', 'excel'], 'Settings > Your data lets you download everything as a spreadsheet (CSV) or a full backup (JSON). Pro adds a one-page monthly report you can save as a PDF on the website, from Insights.', 'settings'],
+    [['price tracker', 'tracker', 'unit price', 'per pound', 'per item', 'cheapest', 'compare prices', 'price went up', 'price'], 'The price tracker (Pro) follows what you pay for things you buy often, per item or per pound, and shows which store is cheapest. Open it from Insights.', 'insights'],
+    [['tour', 'tutorial', 'walkthrough', 'getting started', 'new here', 'show me around', 'how does tilly work', 'how does this work', 'learn'], 'Take the one-minute tour for a quick look around: it shows where everything is. You can start it any time from Settings > Help & support.', 'tour'],
+    [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
+    [['offline', 'internet', 'sync', 'another device', 'other devices', 'phone and computer', 'computer', 'no connection'], 'Tilly works offline. Anything you add waits on your device and syncs when you\'re back online. Sign in on any device and your receipts are there.', null],
+    [['private', 'privacy', 'secure', 'security', 'safe', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy in Settings has the details.', 'settings'],
+    [['wrong', 'misread', 'scanner', 'mistake', 'fix', 'edit', 'change a receipt', 'delete a receipt', 'delete', 'remove', 'correct', 'typo', 'duplicate'], 'Open Receipts, tap Edit, then tap a receipt to change any line, the date, the store or whose it is. You can delete a whole receipt there too. When scanning, a flat, well-lit receipt with the whole thing in the frame reads best.', 'receipts'],
+    [['tab', 'everyone', 'separate', 'together', 'switch between', 'just mine', 'only mine', 'each person', 'per person'], 'The tabs under the header switch between people. Everyone shows the whole household together, and tapping a name shows only that person\'s receipts, totals, insights and budget on every screen.', null],
+    [['profile', 'person', 'people', 'member', 'family', 'kid', 'partner', 'spouse', 'husband', 'wife', 'mom', 'dad', 'rename', 'pet', 'business'], 'A profile is anyone or anything you want a separate total for: you, a partner, the kids, a pet or a side business. Add, rename, recolor or delete profiles in Settings. Free accounts have up to 3, and Pro has no limit.', 'profiles'],
+    [['budget', 'limit', 'allowance', 'overspend', 'over budget', 'per day', 'daily'], 'In Plan > Budgets, set a monthly budget and Tilly shows what\'s left and how much you can spend each day to stay on track. It warns you when a receipt pushes a budget past 80% or 100%. Pro adds a budget for each category and each person.', 'budgets'],
+    [['goal', 'save for', 'saving for', 'vacation', 'fund', 'target'], 'In Plan > Goals, add something you\'re saving for with a target and a date. Tilly works out how much to put aside each month. Free accounts get one goal, and Pro has no limit.', 'goals'],
+    [['subscription', 'netflix', 'spotify', 'recurring', 'bill', 'renew', 'rent', 'gym', 'membership'], 'In Plan > Subscriptions, add each recurring bill with its price and how often it renews. Tilly adds a charge on every renewal date, so it counts in your totals without typing it in.', 'subscriptions'],
+    [['month', 'past', 'last month', 'history', 'year', 'all time', 'previous', 'older', 'trend'], 'Use the month picker at the top to see any month you\'ve tracked, or All time. Insights also has a 12-month trend and a month-by-month list you can tap.', 'insights'],
+    [['where', 'went', 'money go', 'spent', 'spending', 'breakdown', 'category', 'categories', 'store', 'total', 'how much'], 'Insights shows where your money went: by category, store, person and day, with highlights and a 12-month trend. On Home, Where it went shows your top categories and Who spent what shows each person.', 'insights'],
+    [['save', 'saving', 'save money', 'spend less', 'cheaper', 'tip', 'cut', 'cut back', 'reduce', 'lower', 'groceries', 'eating out', 'insight'], 'Insights starts with Ways to save: tips from your own receipts, like fees to skip, categories running high and stores that charge more for the same thing, each with what it could save. A monthly budget in Plan helps too.', 'insights'],
+    [['pro', 'premium', 'upgrade', 'cost', 'how much is', 'trial', 'free trial', 'subscribe', 'worth it'], 'Tilly Pro adds every way to save, the price tracker, budgets for each category and person, unlimited profiles and goals, monthly reports and Pro colors. It\'s $2.99 a month or $24.99 a year in the US. On the website you can try it free for 14 days with no card.', 'pro'],
+    [['scan', 'photo', 'camera', 'picture', 'add', 'receipt', 'snap', 'type in', 'manually'], 'Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the store, date, items, prices and tax right on your device, and the photo never leaves it. Check each line, fix anything it misread, then tap Add receipt. You can also type items in yourself.', 'add_receipt'],
+    [['support', 'help', 'contact', 'bug', 'broken', 'problem', 'email', 'not working', 'crash', 'error', 'feedback'], 'If something isn\'t working, send us a message from Settings > Help & support > Contact support and we\'ll reply by email.', 'support'],
+  ].map(([keys, a, act]) => [keys.map((k) => [new RegExp(`(^| )${k}(s|es|ed|ing|d)?( |$)`), k.includes(' ') ? 2 : 1]), a, act]);
+  function guideAnswer(q) {
+    const t = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    let best = null, top = 0;
+    for (const [keys, a, act] of COACH_GUIDE) {
+      const sc = keys.reduce((n, [re, w]) => n + (re.test(t) ? w : 0), 0);
+      if (sc > top) { top = sc; best = [a, act]; }
+    }
+    if (!best) return "I'm not sure about that one. Try asking how to scan a receipt, set a budget, invite friends or get Pro, or send us a message.\n[[action:support]]";
+    return best[0] + (best[1] ? `\n[[action:${best[1]}]]` : '');
+  }
+
+  let coachLog = [], coachBusy = false, coachOn = null;
+  const coachShareKey = () => 'tilly-coach-share-' + (userId() || mode);
+  const coachShared = () => ls.get(coachShareKey()) === '1';
+  const coachAi = () => mode === 'remote' && coachOn === true && !!session && !session.offlineOnly && navigator.onLine;
+  async function loadCoachConfig() {
+    if (coachOn != null || mode !== 'remote') return;
+    try {
+      const r = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'config' }) });
+      if (r.ok) coachOn = !!(await r.json()).on;
+    } catch { /* try again next time */ }
+  }
+  // What the coach sees when the person turns on their spending summary: totals by month, person, category and store,
+  // plus budgets, goals, subscriptions and the ways to save. Never photos or single receipts.
+  function spendingSummary() {
+    const d = allData(), now = new Date(), out = [];
+    const name = (id) => (d.profiles.find((p) => p.id === id) || { name: 'Someone removed' }).name;
+    const keys = []; for (let i = 0; i < 4; i++) keys.push(iso(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7));
+    const tabP = scopeId() && d.profiles.find((p) => p.id === scopeId());
+    out.push(`Amounts in ${cur()}. Today is ${iso(now)}. Month on screen: ${fmtMonth(month || thisMonth())}. Profile tab: ${tabP ? tabP.name : 'Everyone'}. Plan: ${isPro() ? 'Tilly Pro' : 'Free'}.`);
+    out.push(`Profiles: ${d.profiles.map((p) => p.name).join(', ') || 'none yet'}.`);
+    for (const k of keys) {
+      const ps = d.purchases.filter((p) => p.date.slice(0, 7) === k), ts = d.taxes.filter((t) => t.date.slice(0, 7) === k);
+      if (!ps.length) { out.push(`${fmtMonth(k)}: no receipts.`); continue; }
+      const by = (fn) => { const m = new Map(); for (const p of ps) m.set(fn(p), (m.get(fn(p)) || 0) + p.price); return [...m].sort((a, b) => b[1] - a[1]); };
+      const list = (rows, n) => rows.slice(0, n).map(([x, v]) => `${x} ${money(v)}`).join(', ');
+      const n = new Set(ps.map((p) => p.receipt || `${p.date}|${p.store}|${p.profile_id}`)).size;
+      out.push(`${fmtMonth(k)}${k === thisMonth() ? ` (so far, day ${now.getDate()} of ${daysIn(k)})` : ''}: ${money(r2(sum(ps, 'price') + sum(ts, 'tax')))} including ${money(sum(ts, 'tax'))} tax, ${plural(n, 'receipt')}. `
+        + `By person: ${list(by((p) => name(p.profile_id)), 8)}. By category: ${list(by((p) => catInfo(p.category).name), 8)}. Top stores: ${list(by((p) => p.store || 'No store'), 6)}.`);
+    }
+    const live = budgets.filter(budgetLive);
+    out.push(live.length ? 'Budgets this month: ' + live.map((b) => { const st = budgetState(b); return `${budgetName(b)} ${money(st.spent)} of ${money(b.amount)}, ${STATUS_TXT[st.status].toLowerCase()}`; }).join('; ') + '.' : 'Budgets: none set.');
+    out.push(goals.length ? 'Savings goals: ' + goals.map((g) => `${g.name} ${money(g.saved)} of ${money(g.target)}${g.due ? ' by ' + g.due : ''}`).join('; ') + '.' : 'Savings goals: none.');
+    const subs = d.subscriptions.filter((x) => x.active);
+    if (subs.length) out.push('Subscriptions: ' + subs.map((x) => `${x.name} ${money(x.amount)} ${CADENCE[x.cadence].word.toLowerCase()} (${name(x.profile_id)})`).join('; ') + '.');
+    try {
+      const tips = scoped(() => visibleTips());
+      if (tips.length) out.push(`Ways to save that Tilly found${tabP ? ' for ' + tabP.name : ''}: ` + tips.slice(0, 6).map((t) => t.title + (t.save >= 1 ? ` (about ${moneyWhole(t.save)} a month)` : '')).join('; ') + '.');
+    } catch { /* tips are a bonus */ }
+    return out.join('\n').slice(0, 7000);
+  }
+  // a reply, with simple lists and bold, and buttons for the screens it points to
+  function coachBody(text) {
+    const acts = [];
+    const clean = text.replace(/\[\[action:([a-z_]+)\]\]/gi, (m, k) => { k = k.toLowerCase(); if (COACH_ACTIONS[k] && !acts.includes(k) && acts.length < 2) acts.push(k); return ''; })
+      .replace(/\[\[[^\]]*\]?$/, '').trim();
+    const inline = (str) => str.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? h('b', { text: part }) : document.createTextNode(part)));
+    const frag = document.createDocumentFragment(); let para = null, list = null;
+    for (const line of clean.split('\n')) {
+      const m = /^\s*([-*•]|\d+[.)])\s+(.*)$/.exec(line);
+      if (!line.trim()) { para = null; list = null; continue; }
+      if (m) {
+        const ordered = /\d/.test(m[1]);
+        if (!list || (list.tagName === 'OL') !== ordered) { list = h(ordered ? 'ol' : 'ul'); frag.append(list); }
+        list.append(h('li', null, ...inline(m[2]))); para = null;
+      } else {
+        list = null;
+        const txt = line.replace(/^#+\s*/, '');
+        if (para) para.append(h('br'), ...inline(txt)); else { para = h('p', null, ...inline(txt)); frag.append(para); }
+      }
+    }
+    return { frag, acts };
+  }
+  const coachHello = () => "Hi! I'm Tilly Coach. Ask me how to do anything in Tilly, or for ideas to spend a little less."
+    + (coachAi() && !coachShared() ? ' To get tips based on your own numbers, turn on "Use my spending summary" below.' : '');
+  function drawMsg(m) {
+    if (m.role === 'user') return h('div', { class: 'msg me', text: m.text });
+    const el = h('div', { class: 'msg coach' + (m.err ? ' err' : '') });
+    if (m.pending && !m.text) { el.append(h('span', { class: 'typing', role: 'status', 'aria-label': 'Tilly Coach is writing' }, h('i'), h('i'), h('i'))); return el; }
+    const { frag, acts } = coachBody(m.hello ? coachHello() : m.text);
+    el.append(frag);
+    if (!m.pending && acts.length) el.append(h('div', { class: 'msg-actions' }, acts.map((k) => h('button', { type: 'button', class: 'btn ghost small', text: COACH_ACTIONS[k][0], onclick: () => { closeSheets(); COACH_ACTIONS[k][1](); } }))));
+    if (!m.pending && m.src === 'guide') el.append(h('small', { class: 'msg-src', text: 'From the Tilly guide' }));
+    return el;
+  }
+  const COACH_CHIPS = ['How do I scan a receipt?', 'Where did my money go this month?', 'How can I spend less on groceries?', 'How do invites work?', 'What does Pro include?'];
+  function drawCoach() {
+    const log = $('coach-log'), ai = coachAi();
+    log.replaceChildren(...coachLog.map(drawMsg));
+    log.scrollTop = log.scrollHeight;
+    const fresh = !coachLog.some((m) => m.role === 'user');
+    $('coach-chips').hidden = !fresh;
+    if (fresh) $('coach-chips').replaceChildren(...COACH_CHIPS.map((q) => h('button', { type: 'button', class: 'chip', text: q, onclick: () => sendCoach(q) })));
+    $('coach-new').hidden = fresh;
+    $('coach-share').checked = coachShared();
+    $('coach-share').closest('.coach-share').hidden = !ai;
+    $('coach-sub').textContent = ai ? 'Ask about Tilly or your money' : mode === 'remote' && coachOn && !navigator.onLine ? 'Offline: answers from the guide' : 'Answers from the Tilly guide';
+    $('coach-fine').textContent = ai ? "Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice." : "For anything the guide doesn't cover, contact support from Help.";
+    $('coach-send').disabled = coachBusy;
+  }
+  async function openCoach(question) {
+    if (!coachLog.length) coachLog.push({ role: 'assistant', hello: true, local: true, text: '' });
+    drawCoach();
+    openSheet('sheet-coach');
+    setTimeout(() => $('coach-input').focus(), 60);
+    await loadCoachConfig();
+    if (!$('sheet-coach').hidden && !coachBusy) drawCoach();
+    if (question) sendCoach(question);
+  }
+  const GUIDE_NOTE = {
+    offline: "You're offline, so here's what the Tilly guide says.",
+    daily_limit: (n) => `You've sent ${n || 'the most'} messages today, which is the daily limit. It resets tomorrow. Here's what the Tilly guide says.`,
+    not_signed_in: 'Sign in again to use the coach. Meanwhile, here\'s what the Tilly guide says.',
+    unreachable: "I couldn't reach the coach just now. Here's what the Tilly guide says.",
+    busy: "The coach is busy right now. Here's what the Tilly guide says.",
+  };
+  async function sendCoach(text) {
+    text = String(text || '').trim().slice(0, 800);
+    if (!text || coachBusy) return;
+    coachLog.push({ role: 'user', text });
+    const reply = { role: 'assistant', text: '', pending: true };
+    coachLog.push(reply);
+    coachBusy = true; drawCoach();
+    const guide = (note) => { reply.text = (note ? note + '\n\n' : '') + guideAnswer(text); reply.src = 'guide'; };
+    if (mode === 'remote' && coachOn == null) await loadCoachConfig();
+    if (!coachAi()) {
+      await new Promise((r) => setTimeout(r, 300));
+      guide(mode === 'remote' && coachOn && !navigator.onLine ? GUIDE_NOTE.offline : '');
+    } else {
+      const FAIL = '\u001eCOACH_ERROR\u001e';
+      try {
+        let token = session.access_token;
+        try { const { data } = await sb.auth.getSession(); if (data && data.session) { session = data.session; token = data.session.access_token; } } catch { /* use the one we have */ }
+        // earlier questions go along only with the coach's own full answers, so guide answers and errors stay out
+        const history = [];
+        coachLog.forEach((m, i) => {
+          const next = coachLog[i + 1];
+          if (m.role !== 'user') return;
+          if (next === reply) history.push({ role: 'user', text: m.text });
+          else if (next && next.src === 'ai' && !next.err) history.push({ role: 'user', text: m.text }, { role: 'assistant', text: next.text });
+        });
+        const res = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+          body: JSON.stringify({ messages: history, summary: coachShared() ? spendingSummary() : '', where: STORE === 'stripe' ? (NATIVE ? 'stripe' : 'web') : STORE, tab: tab === 'plan' ? `plan (${planSeg})` : tab }) });
+        if (!res.ok) { const d = await res.json().catch(() => ({})); throw { code: d.error || 'server_error', limit: d.limit }; }
+        const reader = res.body.getReader(), dec = new TextDecoder();
+        let last = 0;
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          reply.text += dec.decode(value, { stream: true });
+          if (reply.text.includes(FAIL)) throw { code: 'stopped' };
+          if (Date.now() - last > 50 && !$('sheet-coach').hidden) {
+            last = Date.now();
+            const log = $('coach-log'), near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+            if (log.lastElementChild) log.lastElementChild.replaceWith(drawMsg(reply));
+            if (near) log.scrollTop = log.scrollHeight;
+          }
+        }
+        reply.text = reply.text.trim();
+        reply.src = 'ai';
+        if (!reply.text) throw { code: 'empty' };
+      } catch (e) {
+        const c = e && e.code, partial = reply.text.split(FAIL)[0].trim();
+        if (c === 'stopped' && partial) { reply.text = partial + '\n\nThe coach stopped part-way through. Ask again for the rest.'; reply.err = true; }
+        else if (c === 'coach_off') { coachOn = false; guide(''); }
+        else if (c === 'daily_limit') guide(GUIDE_NOTE.daily_limit(e.limit));
+        else if (c === 'not_signed_in') guide(GUIDE_NOTE.not_signed_in);
+        else guide(isNetErr(e) ? GUIDE_NOTE.unreachable : GUIDE_NOTE.busy);
+      }
+    }
+    reply.pending = false; coachBusy = false;
+    drawCoach();
+  }
+  const fitCoachInput = () => { const t = $('coach-input'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; };
+  $('open-coach').addEventListener('click', () => openCoach());
+  $('help-coach').addEventListener('click', () => { closeSheets(); openCoach(); });
+  $('help-tour').addEventListener('click', () => { closeSheets(); startTour(); });
+  $('coach-form').addEventListener('submit', (e) => { e.preventDefault(); if (coachBusy) return; const t = $('coach-input').value; $('coach-input').value = ''; fitCoachInput(); sendCoach(t); });
+  $('coach-input').addEventListener('input', fitCoachInput);
+  $('coach-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('coach-form').requestSubmit(); } });
+  $('coach-new').addEventListener('click', () => { if (coachBusy) return; coachLog = [{ role: 'assistant', hello: true, local: true, text: '' }]; drawCoach(); $('coach-input').focus(); });
+  $('coach-share').addEventListener('change', (e) => { ls.set(coachShareKey(), e.target.checked ? '1' : '0'); });
+
+  // ---------- TOUR ----------
+  // A one-minute look around: the first time a new account opens Tilly, and any time from Help.
+  const TOUR = [
+    { title: 'Welcome to Tilly', text: "Here's a one-minute look around, so you know where everything is." },
+    { sel: ['#hero'], title: 'Your month, printed', text: 'The receipt at the top is what you spent this month, items plus tax. Tap its barcode to share a summary.' },
+    { sel: ['#who-tabs'], title: 'A tab for each person', text: 'Tap a name to see only their spending on every screen. Everyone shows all of you together.' },
+    { sel: ['#open-add'], title: 'Add a receipt', text: 'Snap a photo and Tilly reads the items and prices for you, right on your device. You can also type them in.' },
+    { sel: ['.tabs [data-tab="receipts"]'], title: 'Every receipt', text: 'Search, fix or delete any receipt. Each one keeps its store, items and tax.' },
+    { sel: ['.tabs [data-tab="plan"]'], title: 'Plan ahead', text: 'Set a monthly budget, save toward goals and keep track of subscriptions.' },
+    { sel: ['.tabs [data-tab="insights"]'], title: 'Ways to save', text: 'See where your money went, with tips that show how much each change could save.' },
+    { sel: ['.top .pill-select'], title: 'Any month', text: "Switch months to look back at anything you've tracked, or see all time." },
+    { sel: ['#open-coach'], title: 'Ask Tilly Coach', text: 'Stuck or curious? Ask the coach anything about the app, or for ideas to spend less.' },
+    { sel: ['#open-settings', '.tabs [data-tab="settings"]'], title: 'Settings', text: 'Invite friends for free Pro, manage profiles, pick your currency and get help.' },
+    { title: "You're all set", text: () => (tourAddFirst() ? 'Add your first receipt to get started. You can take this tour again from Help.' : 'You can take this tour again any time from Help.'), last: true },
+  ];
+  let tourSteps = [], tourAt = 0, tourTimers = [];
+  const tourAddFirst = () => mode === 'remote' && !allData().purchases.length;
+  const visibleEl = (sels) => { for (const q of sels || []) { const el = document.querySelector(q); if (el && !el.closest('[hidden]') && el.getClientRects().length && el.offsetWidth) return el; } return null; };
+  function maybeTour() {
+    if (mode !== 'remote' || !loaded || !userId() || $('app').hidden) return false;
+    if (!profiles.length && !ls.get('tilly-welcomed-' + userId())) return false; // the welcome comes first
+    if (ls.get('tilly-tour-' + userId()) !== 'new' || openSheetEls().length || !$('tour').hidden) return false;
+    startTour();
+    return true;
+  }
+  function startTour() {
+    if (!loaded) return;
+    closeSheets(); setTab('home'); window.scrollTo(0, 0);
+    tourSteps = TOUR.filter((t) => !t.sel || visibleEl(t.sel));
+    tourAt = 0;
+    document.documentElement.classList.add('touring');
+    $('tour').hidden = false;
+    showTourStep();
+  }
+  function endTour(addNow) {
+    tourTimers.forEach(clearTimeout); tourTimers = [];
+    $('tour').hidden = true;
+    document.documentElement.classList.remove('touring');
+    if (userId()) ls.set('tilly-tour-' + userId(), 'done');
+    if (addNow) openAdd(); else if ($('open-coach')) $('open-coach').focus({ preventScroll: true });
+  }
+  function placeTour() {
+    const step = tourSteps[tourAt]; if (!step || $('tour').hidden) return;
+    const hole = $('tour-hole'), card = $('tour-card'), el = step.sel && visibleEl(step.sel);
+    const W = window.innerWidth, H = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight, pad = 6, gap = 14;
+    if (!el) {
+      hole.classList.add('none');
+      card.style.left = Math.round((W - cw) / 2) + 'px'; card.style.top = Math.round(Math.max(16, (H - ch) / 2)) + 'px';
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    hole.classList.remove('none');
+    const top = Math.max(4, r.top - pad), bottom = Math.min(H - 4, r.bottom + pad), left = Math.max(4, r.left - pad), right = Math.min(W - 4, r.right + pad);
+    const round = Math.min(r.width, r.height) <= 64 && Math.abs(r.width - r.height) < 12;
+    Object.assign(hole.style, { left: left + 'px', top: top + 'px', width: (right - left) + 'px', height: (bottom - top) + 'px', borderRadius: round ? '999px' : '18px' });
+    // the card goes below the spotlight, or above it when there's no room, or beside it on wide screens
+    let x = Math.min(W - cw - 12, Math.max(12, (left + right) / 2 - cw / 2)), y = bottom + gap;
+    if (y + ch > H - 12) y = top - gap - ch;
+    if (y < 12) {
+      if (right + gap + cw < W - 12) { x = right + gap; y = Math.min(H - ch - 12, Math.max(12, (top + bottom) / 2 - ch / 2)); }
+      else if (left - gap - cw > 12) { x = left - gap - cw; y = Math.min(H - ch - 12, Math.max(12, (top + bottom) / 2 - ch / 2)); }
+      else y = Math.max(12, H - ch - 12);
+    }
+    card.style.left = Math.round(x) + 'px'; card.style.top = Math.round(y) + 'px';
+  }
+  function showTourStep() {
+    const step = tourSteps[tourAt], n = tourSteps.length;
+    $('tour-count').textContent = `${tourAt + 1} of ${n}`;
+    $('tour-title').textContent = step.title;
+    $('tour-text').textContent = typeof step.text === 'function' ? step.text() : step.text;
+    $('tour-dots').replaceChildren(...tourSteps.map((_, i) => h('i', { class: i === tourAt ? 'on' : '' })));
+    $('tour-back').hidden = tourAt === 0;
+    $('tour-next').textContent = step.last ? (tourAddFirst() ? 'Add my first receipt' : 'Done') : tourAt === 0 ? "Let's go" : 'Next';
+    $('tour-skip').textContent = step.last ? 'Close' : 'Skip tour';
+    const el = step.sel && visibleEl(step.sel);
+    if (el) { const r = el.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center' }); }
+    placeTour();
+    // the receipt prints in, and fonts can arrive late: place it again once things settle
+    tourTimers.forEach(clearTimeout);
+    requestAnimationFrame(placeTour);
+    tourTimers = [setTimeout(placeTour, 400), setTimeout(placeTour, 1250)];
+    $('tour-next').focus({ preventScroll: true });
+  }
+  $('tour-next').addEventListener('click', () => { const step = tourSteps[tourAt]; if (step.last) { endTour(tourAddFirst()); return; } tourAt++; showTourStep(); });
+  $('tour-back').addEventListener('click', () => { if (tourAt > 0) { tourAt--; showTourStep(); } });
+  $('tour-skip').addEventListener('click', () => endTour(false));
+  // while the tour is open it has the keyboard: Esc skips, arrows move, and Tab stays in the card
+  document.addEventListener('keydown', (e) => {
+    if ($('tour').hidden) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape') { stop(); endTour(false); }
+    else if (e.key === 'ArrowRight' && !e.altKey) { stop(); $('tour-next').click(); }
+    else if (e.key === 'ArrowLeft' && !e.altKey) { stop(); if (tourAt > 0) $('tour-back').click(); }
+    else if (e.key === 'Tab') {
+      const f = [...$('tour-card').querySelectorAll('button')].filter((b) => !b.hidden), i = f.indexOf(document.activeElement);
+      if (i === -1) { stop(); f[0].focus(); }
+      else if (e.shiftKey && i === 0) { stop(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { stop(); f[0].focus(); }
+    }
+  }, true);
+  window.addEventListener('resize', () => { if (!$('tour').hidden) placeTour(); });
+
   // ---------- GET THE APP ----------
   let installPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; $('ga-install').hidden = false; });
@@ -2295,7 +2624,9 @@
     const row = (ic, label, fn) => h('button', { class: 'list-link', onclick: fn }, h('span', { class: 'll-ic' }, icon(ic)), h('span', { text: label }), icon('chev'));
     return card('Help & support', null,
       h('div', { class: 'list-links' },
+        row('coach', 'Ask Tilly Coach', () => openCoach()),
         row('help', 'Help and common questions', () => openSheet('sheet-help')),
+        row('map', 'Take the tour', () => startTour()),
         row('mail', 'Contact support', () => openSupport()),
         row('spark', "What's new", () => openSheet('sheet-new')),
         NATIVE ? null : row('phone', 'Get the app', openGetApp),
@@ -2384,11 +2715,14 @@
   }
 
   // ---------- render ----------
+  // phones show short month names in the header, so the picker fits beside the brand and buttons
+  const narrowTop = matchMedia('(max-width: 39.99rem)');
   function renderMonthSelect() {
-    const s = $('month'), months = monthList();
-    s.replaceChildren(new Option('All time', 'all'), ...months.map((m) => new Option(fmtMonth(m), m)));
+    const s = $('month'), months = monthList(), label = (m) => (narrowTop.matches ? fmtMonth(m).replace(/^(\w{3})\w*/, '$1') : fmtMonth(m));
+    s.replaceChildren(new Option('All time', 'all'), ...months.map((m) => new Option(label(m), m)));
     s.value = month || 'all';
   }
+  narrowTop.addEventListener('change', () => { if (loaded && !$('app').hidden) renderMonthSelect(); });
   function render() {
     renderMonthSelect();
     document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
@@ -2700,7 +3034,8 @@
       storeSynced = true;
       syncStore(false).then((r) => { if (r.found) refresh(); }).catch(() => { storeSynced = false; });
     }
-    if (!profiles.length) { maybeWelcome(); return; }
+    if (!profiles.length) { if (!maybeTour()) maybeWelcome(); return; }
+    if (maybeTour()) return;
     if (ls.get('tilly-seen-version') !== APP_VERSION) { ls.set('tilly-seen-version', APP_VERSION); if (!openSheetEls().length) openSheet('sheet-new'); }
   }
   const finishWelcome = () => { ls.set('tilly-welcomed-' + userId(), '1'); ls.set('tilly-seen-version', APP_VERSION); $('sheet-welcome').hidden = true; };
@@ -2712,7 +3047,7 @@
     $('wel-custom').value = ''; drawWelcome();
   });
   $('wel-custom').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('wel-add').click(); } });
-  $('wel-skip').addEventListener('click', finishWelcome);
+  $('wel-skip').addEventListener('click', () => { finishWelcome(); setTimeout(maybeTour, 350); });
   $('wel-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const names = [...WEL_NAMES, ...welExtra].filter((n) => welPicked.has(n)), v = Number($('wel-budget').value);
@@ -2723,7 +3058,7 @@
       for (const n of names) { if (profiles.some((p) => p.name.toLowerCase() === n.toLowerCase())) continue; const color = COLORS.find((c) => !used.has(c)) || COLORS[0]; used.add(color); await db().addProfile(n, color); }
       if (v > 0) await db().saveBudget({ id: (budgets.find((b) => b.scope === 'total') || {}).id, scope: 'total', target: '', amount: toUsd(v) });
       finishWelcome(); await refresh();
-      toast("You're all set. Tap + to add your first receipt.");
+      if ($('tour').hidden && !maybeTour()) toast("You're all set. Tap + to add your first receipt.");
     } catch { $('wel-err').textContent = "Couldn't finish setting up. Check your connection and try again."; }
     $('wel-go').disabled = false;
   });
@@ -2788,7 +3123,7 @@
   function enterApp() {
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
     loaded = false; loadError = false; month = null; filterProfile = 'all'; whoRestored = false; heroShown = null; profiles = []; purchases = []; taxes = [];
-    budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; showHiddenTips = false;
+    budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; showHiddenTips = false; coachLog = []; coachOn = null;
     setTab(mode === 'demo' ? 'home' : location.hash.slice(1) || 'home');
     refresh();
   }
@@ -2811,6 +3146,7 @@
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw { code: /invalid/i.test(error.message) ? 'bad_login' : 'server_error' };
       session = data.session; mode = 'remote'; ls.set('tilly-returning', '1');
+      if (authMode === 'up' && session && session.user) ls.set('tilly-tour-' + session.user.id, 'new');
       $('password').value = '';
       enterApp();
       if (newCode) showCode(newCode);
@@ -2914,6 +3250,7 @@
   const AppPlugin = plugin('App');
   if (AppPlugin) {
     AppPlugin.addListener('backButton', () => {
+      if (!$('tour').hidden) { endTour(false); return; }
       if (openSheetEls().length) { closeTop(); return; }
       if (!$('app').hidden && tab !== 'home') { setTab('home'); return; }
       AppPlugin.exitApp();

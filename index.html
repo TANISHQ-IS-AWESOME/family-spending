@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
 <script>try{var a=localStorage.getItem('tilly-accent');if(a&&a!=='gold'&&a!=='blue')document.documentElement.setAttribute('data-accent',a);}catch(e){}</script>
-<link rel="stylesheet" href="app.css?v=202611290018">
+<link rel="stylesheet" href="app.css?v=202611290048">
 </head>
 <body>
 
@@ -125,6 +125,7 @@
     <div class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span><button class="pro-chip pro-badge" id="pro-badge" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button></div>
     <div class="top-right">
       <label class="pill-select" for="month"><select id="month" aria-label="Month"></select></label>
+      <button class="icon-btn coach-btn" id="open-coach" type="button" aria-label="Ask Tilly Coach" title="Ask Tilly Coach"><span data-ic="coach"></span></button>
       <button class="icon-btn" id="open-settings" type="button" aria-label="Settings"><span data-ic="gear"></span></button>
     </div>
     <div class="who-tabs" id="who-tabs" role="tablist" aria-label="Whose spending to show" hidden></div>
@@ -380,8 +381,10 @@
 <div class="sheet-bg" id="sheet-help" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
     <div class="sheet-head"><h2 id="help-title">Help</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <button class="coach-ask" type="button" id="help-coach"><span class="coach-mark sm" data-ic="coach"></span><span><b>Ask Tilly Coach</b><small>Get an answer to any question about Tilly, or ideas for spending less.</small></span></button>
     <div class="faq">
       <details><summary>How do I add a receipt?</summary><p>Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the items and prices for you. Check each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
+      <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly, and with your OK, gives tips based on your spending. Tap the chat button at the top of the screen. It uses AI from Anthropic: your questions, and a summary of your totals only if you turn that on, are sent to write each reply. Chats aren't saved in Tilly. When the AI isn't available, answers come from the built-in Tilly guide.</p></details>
       <details><summary>Are my receipt photos uploaded?</summary><p>No. Tilly reads receipts on your device. The photo never leaves it. Only the items you choose to add are saved to your account.</p></details>
       <details><summary>The scanner got something wrong</summary><p>Scanning works best with a flat, well-lit receipt and the whole thing in the frame. You can fix any line before adding it, and change a saved receipt later: open Receipts, tap Edit, then Edit receipt.</p></details>
       <details><summary>What is a profile?</summary><p>A profile is anyone or anything you want a separate total for: you, a partner, the kids, the household or a side business. Free accounts can have 3 profiles. Pro has no limit.</p></details>
@@ -399,7 +402,7 @@
       <details><summary>How do I delete my account?</summary><p>Settings, then Account, then Delete account. It removes your account and everything in it for good, and stops a subscription you pay for on the website. An App Store or Google Play subscription has to be canceled in the store, so cancel it there first.</p></details>
       <details><summary>Is there an app?</summary><p>Yes. On Android, download it from Settings, then Get the app. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, install it from the address bar in Chrome or Edge. Your account works on all of them.</p></details>
     </div>
-    <button class="btn primary" type="button" id="help-contact"><span data-ic="mail"></span>Contact support</button>
+    <div class="help-actions"><button class="btn ghost" type="button" id="help-tour"><span data-ic="map"></span>Take the tour</button><button class="btn primary" type="button" id="help-contact"><span data-ic="mail"></span>Contact support</button></div>
     <p class="fine"><a href="terms.html" data-doc="terms">Terms of Service</a> · <a href="privacy.html" data-doc="privacy">Privacy Policy</a></p>
   </div>
 </div>
@@ -438,15 +441,35 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.4</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.5</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="coach"></span><div><strong>Meet Tilly Coach</strong><span>Tap the chat button at the top to ask anything about Tilly. Turn on your spending summary and it suggests ways to save that fit you.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="map"></span><div><strong>A quick tour</strong><span>New accounts get a one-minute tour of the app. Take it any time from Help.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="profiles"></span><div><strong>A tab for each person</strong><span>Tap a name at the top to see only their receipts, totals, insights and budget on every screen. Everyone still shows all of you together.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--good)" data-ic="gift"></span><div><strong>Give a month, get a month</strong><span>Invite friends from Settings. When one joins and adds 3 receipts, you both get a month of Pro free, up to 12 months.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="star"></span><div><strong>Pay your way</strong><span>Get Pro with Apple Pay, Google Pay or any card, or through the App Store and Google Play in the phone apps.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="phone"></span><div><strong>Tilly for Android</strong><span>Download the Android app from Settings > Get the app. Your account and receipts come with you.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="spark"></span><div><strong>Midnight and gold</strong><span>Tilly is dark all the time now: charcoal everywhere, a gold till and buttons, and green for money you could save.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
+  </div>
+</div>
+
+<!-- ============ TILLY COACH ============ -->
+<div class="sheet-bg" id="sheet-coach" hidden>
+  <div class="sheet coach-sheet" role="dialog" aria-modal="true" aria-labelledby="coach-title">
+    <div class="sheet-head">
+      <div class="coach-head"><span class="coach-mark" data-ic="coach"></span><div><h2 id="coach-title">Tilly Coach</h2><p class="note" id="coach-sub">Ask about Tilly or your money</p></div></div>
+      <div class="coach-head-actions"><button class="x coach-new" type="button" id="coach-new" aria-label="New chat" title="New chat" hidden><span data-ic="edit"></span></button><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    </div>
+    <div class="coach-log" id="coach-log" role="log" aria-live="polite" aria-label="Conversation with Tilly Coach"></div>
+    <div class="coach-chips" id="coach-chips" role="group" aria-label="Suggested questions"></div>
+    <form class="coach-form" id="coach-form" novalidate>
+      <textarea class="input" id="coach-input" rows="1" maxlength="800" placeholder="Ask anything about Tilly" aria-label="Message Tilly Coach"></textarea>
+      <button class="btn primary coach-send" id="coach-send" type="submit" aria-label="Send"><span data-ic="send"></span></button>
+    </form>
+    <div class="coach-foot">
+      <label class="coach-share"><input type="checkbox" id="coach-share" aria-describedby="coach-share-what"><span>Use my spending summary for tips that fit me<small id="coach-share-what">Totals by month, person, category and store. Never photos or single receipts.</small></span></label>
+      <p class="fine" id="coach-fine">Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice.</p>
+    </div>
   </div>
 </div>
 
@@ -517,11 +540,25 @@
 
 <div class="toast" id="toast" hidden role="status"></div>
 
+<!-- ============ TOUR (first time in a new account, or from Help) ============ -->
+<div class="tour" id="tour" hidden>
+  <div class="tour-hole" id="tour-hole"></div>
+  <div class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+    <div class="tour-top"><span class="tour-count" id="tour-count"></span><button class="link" type="button" id="tour-skip">Skip tour</button></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div class="tour-bottom">
+      <div class="tour-dots" id="tour-dots" aria-hidden="true"></div>
+      <div class="tour-nav"><button class="btn ghost small" type="button" id="tour-back">Back</button><button class="btn primary small" type="button" id="tour-next">Next</button></div>
+    </div>
+  </div>
+</div>
+
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202611290018"></script>
-<script src="vendor/qrcode.js?v=202611290018"></script>
-<script src="vendor/supabase.js?v=202611290018"></script>
-<script src="scan.js?v=202611290018"></script>
-<script src="app.js?v=202611290018"></script>
+<script src="vendor/capacitor.js?v=202611290048"></script>
+<script src="vendor/qrcode.js?v=202611290048"></script>
+<script src="vendor/supabase.js?v=202611290048"></script>
+<script src="scan.js?v=202611290048"></script>
+<script src="app.js?v=202611290048"></script>
 </body>
 </html>

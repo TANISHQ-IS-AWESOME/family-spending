@@ -43,6 +43,7 @@ a { color: var(--accent); }
       <li>Your receipts are yours. We use them only to run Tilly for you.</li>
       <li>Receipt photos are read on your device and never uploaded.</li>
       <li>No ads, no selling your data, and no third-party tracking or analytics.</li>
+      <li>Tilly Coach is optional. It sends your questions to Anthropic's AI to write replies, plus a summary of your totals only if you turn that on.</li>
       <li>You can export or delete everything at any time.</li>
     </ul>
   </div>
@@ -53,6 +54,7 @@ a { color: var(--accent); }
     <li><strong>What you add.</strong> Profiles (the names and colors you choose), receipts (store, date, items, prices, categories and tax), subscriptions, budgets and savings goals.</li>
     <li><strong>Pro status.</strong> Whether you have Pro, how you got it (trial, code, invites or subscription) and when it ends. If you subscribe through Stripe, Stripe gives us a customer number, a subscription number and the subscription's status. If you subscribe in the App Store or Google Play, we receive the store's signed record of the purchase (such as a transaction or purchase-token number, the product, its renewal date and whether it was refunded) and keep the subscription's identifier and status. Apple, Google and Stripe handle your payment details: we never receive or store your card number.</li>
     <li><strong>Invites.</strong> Your invite code, who joined with it (as account numbers, not names or emails) and which invites have earned free months. To decide whether an invite counts, we check whether the new account's email is confirmed and how many receipts it has, but we never show you anything about the people you invited beyond these counts.</li>
+    <li><strong>Tilly Coach.</strong> When you ask the coach something, your messages in that chat pass through our server to Anthropic to write the reply. If you turn on "Use my spending summary," the app also sends a summary it builds on your device: your profile names, totals by month, person, category and store, your budgets, goals and subscriptions, and the savings tips Tilly found. It never includes receipt photos or the items on single receipts. We don't store your chats. We keep only a count of how many messages each account sends each day, to apply the daily limit.</li>
     <li><strong>Support messages.</strong> What you send through Contact support, its topic, the reply email you give us, and basic app details (the app version and whether you use the web, Android or iPhone version).</li>
     <li><strong>Technical information.</strong> When you use Tilly, our hosting providers process standard request information such as your IP address, browser type and the time of the request, to deliver the service and keep it secure. Some of this is kept briefly in their logs.</li>
   </ul>
@@ -68,6 +70,7 @@ a { color: var(--accent); }
   <ul>
     <li>To run Tilly: sign you in, save and sync your data, and work out your totals, insights, budgets and savings tips. Savings tips are calculated from your own data inside the app.</li>
     <li>To provide Tilly Pro and handle trials, codes, invites and subscriptions, including checking purchases with Apple, Google or Stripe.</li>
+    <li>To answer your questions in Tilly Coach, if you use it.</li>
     <li>To answer support messages and fix problems.</li>
     <li>To keep Tilly secure and prevent abuse.</li>
     <li>To send emails you ask for, like password-reset links, and important notices about the service or our policies.</li>
@@ -81,6 +84,7 @@ a { color: var(--accent); }
     <li><strong>Google Fonts</strong> supplies the fonts in the app, so Google receives your IP address and browser details when the fonts load.</li>
     <li><strong>Stripe</strong> processes payments if you subscribe to Pro on the website or in the Android app from our site.</li>
     <li><strong>Apple and Google</strong> process payments if you subscribe in the App Store or Google Play, under their own privacy policies.</li>
+    <li><strong>Anthropic</strong> provides the AI behind Tilly Coach. When you use the coach, your messages, and your spending summary if you turned it on, are sent to Anthropic to write each reply. Under its terms for businesses that use its API, Anthropic doesn't train its models on them and deletes them within 30 days, unless it needs to keep them longer to enforce its usage policy or for safety reviews, or the law requires it.</li>
     <li><strong>GitHub</strong> hosts the Android app download. When you open Get the app, Tilly asks GitHub for the newest version, so GitHub receives your IP address.</li>
     <li><strong>Exchange-rate services</strong> (frankfurter.dev and open.er-api.com). Only if you pick a currency other than US dollars, the app asks them for current rates. These requests contain no account data, but the services receive your IP address.</li>
     <li><strong>Our email provider</strong> sends password-reset and account emails to your address.</li>
@@ -88,7 +92,8 @@ a { color: var(--accent); }
   <p>We may also share information when the law requires it, or when it's needed to protect someone's safety, rights or property. If Tilly is ever reorganized or sold, your information may move to the new owner, who must keep following this policy or ask you before using your data in a different way.</p>
 
   <h2>5. How long we keep it</h2>
-  <p>We keep your data until you delete it or your account. Deleting your account (Settings, then Account, then Delete account) permanently deletes your account, profiles, receipts, subscriptions, budgets, goals, Pro status, invite records and support messages from our database. Copies can remain in backups for a short time until they are replaced. Stripe, Apple and Google keep payment records for as long as the law requires.</p>
+  <p>Chats with Tilly Coach aren't saved in your account. They stay in the app until you start a new chat, sign out or close it.</p>
+  <p>We keep your data until you delete it or your account. Deleting your account (Settings, then Account, then Delete account) permanently deletes your account, profiles, receipts, subscriptions, budgets, goals, Pro status, invite records, coach message counts and support messages from our database. Copies can remain in backups for a short time until they are replaced. Stripe, Apple and Google keep payment records for as long as the law requires.</p>
 
   <h2>6. Your choices and rights</h2>
   <ul>

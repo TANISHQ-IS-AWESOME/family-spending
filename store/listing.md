@@ -25,6 +25,10 @@ STAY ON BUDGET
 • A monthly budget with a daily spending allowance
 • Savings goals with a plan for each month
 
+HELP WHEN YOU NEED IT
+• Tilly Coach answers any question about the app, and with your OK, suggests ways to save based on your own totals
+• A one-minute tour when you start
+
 PRIVATE BY DESIGN
 • Receipt photos are read on your device and never uploaded
 • Your account only ever sees its own data
@@ -41,7 +45,7 @@ Privacy: https://tanishq-is-awesome.github.io/family-spending/privacy.html
 receipts,budget,expense,spending,family,scanner,grocery,savings,money,tracker,split,household
 
 ## Promotional text (App Store) [170]
-New: give a month, get a month. Invite friends and you both get Tilly Pro free.
+New: Tilly Coach answers your questions and finds ways to save. Plus, invite friends and you both get Tilly Pro free.
 
 ## Category
 - App Store: Finance (secondary: Productivity)
@@ -65,6 +69,7 @@ Tilly collects only what it needs to run your account. Nothing is used for track
 | Purchase history (Pro subscription status) | Yes | Yes | App functionality | Only if you buy Pro |
 | Financial info: receipts, items, prices, budgets you enter | Yes ("Other financial info") | Yes | App functionality | Yes, you choose what to add |
 | Customer support messages | Yes | Yes | Customer support | Yes |
+| Tilly Coach messages ("Other user content"), and the spending summary if the person turns it on ("Other financial info") | Yes: sent to Anthropic to write the reply, not stored by Tilly. Anthropic deletes API data within 30 days | Not linked when they reach Anthropic (no name, email or account ID is sent) | App functionality | Yes, only if you use the coach |
 | Photos | No: receipt photos are read on the device and never leave it | | | |
 | Location, contacts, browsing history, identifiers for ads, analytics | No | | | |
 
@@ -74,6 +79,8 @@ Tilly collects only what it needs to run your account. Nothing is used for track
 
 ## Notes for App Review (App Store)
 Tilly needs an account. Create a review account in the app before you submit (for example review@yourdomain), add a few receipts, and give App Review its email and password.
+
+Tilly Coach (the chat button at the top) uses Claude, an AI model from Anthropic, to answer questions about the app. It answers from a built-in guide when the AI isn't available.
 
 Pro is sold with in-app purchase (tilly_pro_monthly and tilly_pro_yearly). Restore purchases is on the Pro screen. Pro bought on the website also works in the app, because it belongs to the Tilly account.
 

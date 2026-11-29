@@ -1,0 +1,174 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2";
+
+// Tilly Coach: answers questions about using Tilly and, when the person turns it on, about their own
+// spending summary. Runs on Claude through the Anthropic API; the key never leaves the server.
+// verify_jwt is off because the function checks the signed-in user itself.
+//  - { action: "config" }  whether the coach is switched on (no sign-in needed)
+//  - { messages, summary?, where?, tab? }  streams the reply back as plain text
+// Off until ANTHROPIC_API_KEY is set in Supabase (Edge Functions > Secrets). COACH_MODEL is optional.
+
+const KEY = Deno.env.get("ANTHROPIC_API_KEY") || "";
+const MODEL = Deno.env.get("COACH_MODEL") || "claude-haiku-5-5";
+const LIMITS = { free: 30, pro: 100 }; // messages per account per day
+const FAIL = "\u001eCOACH_ERROR\u001e"; // marks an error part-way through a reply
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+  auth: { persistSession: false, autoRefreshToken: false },
+});
+
+async function signedIn(req: Request) {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return null;
+  const { data, error } = await admin.auth.getUser(token);
+  return error || !data?.user ? null : data.user;
+}
+
+const WHERE: Record<string, string> = {
+  web: "the Tilly website in a browser",
+  appstore: "the iPhone or iPad app from the App Store",
+  play: "the Android app from Google Play",
+  stripe: "the Android app downloaded from the Tilly website",
+};
+
+const GUIDE = `WHAT TILLY IS
+Tilly is a receipt and spending tracker for a household. People add receipts, assign each one to a profile (a person, the household, a pet or a side business) and see who spent what, month by month. Amounts are stored in US dollars and shown in the currency picked in Settings.
+
+SCREENS
+- Header: the month picker (any month or all time), Tilly Coach and Settings. Under it, profile tabs: Everyone shows the whole household together; tapping a person shows only their receipts, totals, insights, subscriptions and budget on every screen.
+- Home: this month's total printed on a receipt (items plus tax; tap its barcode for a QR code and a text summary to share), the budget widget, Ways to save, Where it went (top categories), Who spent what (a card per person; tap to open their tab) and the latest receipts.
+- + Add receipt (the big button): take or pick a photo and Tilly reads the store, date, items, prices and tax on the device (photos never leave the device), or type items in. Pick whose receipt it is. Categories are guessed and can be changed. Tilly warns about a possible duplicate and when a receipt pushes a budget past 80% or 100%.
+- Receipts: every receipt for the month, with search by item, store or category. Tap Edit to change or delete receipts.
+- Plan: Budgets (a monthly budget for everything with a daily allowance and pace line; Pro adds budgets for each category and each person), Goals (savings goals with a monthly plan; free accounts get 1 goal, Pro unlimited) and Subscriptions (recurring bills added on their renewal dates, weekly, monthly or yearly).
+- Insights: Ways to save (tips from their own receipts, such as fees, categories running high, subscriptions to review and cheaper stores, each with an estimated saving), totals and pace, highlights, a 12-month trend, the price tracker (Pro), by category, most-bought items, by store, by day, tax, month by month and a monthly PDF report (Pro, on the website).
+- Settings: Tilly Pro, invite friends, profiles (add, rename, recolor, delete), preferences (currency, start view, monthly reminder in the phone apps), accent colors (Pro), Help & support, What's new, take the tour, export data (JSON or CSV), recovery code, change password, sign out, delete account.
+
+ACCOUNTS
+- Sign in with email and password. A recovery code shown at sign-up resets the password without email; a new code can be made in Settings > Account.
+- Data syncs across devices. It works offline and syncs when back online.
+- Delete account: Settings > Account > Delete account removes everything. It stops a subscription paid on the website, but App Store and Google Play subscriptions must be canceled in the store first.
+
+TILLY PRO ($2.99 a month or $24.99 a year in the US)
+- Pro adds: every way to save including cheaper stores and price rises, the price tracker, budgets for each category and person, unlimited profiles (free: 3) and goals (free: 1), monthly PDF reports and accent colors.
+- Free 14-day trial on the website, no card needed, never charges. The App Store and Google Play may offer their own free trial.
+- Paying: on the website and the Android download, Stripe checkout with Apple Pay, Google Pay or any card; in the iPhone app, Apple in-app purchase; in the Google Play app, Google Play billing.
+- Cancel: website plans in Settings > Tilly Pro > Manage subscription; App Store in iPhone Settings > your name > Subscriptions; Google Play under Payments & subscriptions. Pro stays on until the paid period ends.
+- Restore purchases is on the Pro screen in the phone apps. Pro belongs to the Tilly account, so it works everywhere they sign in.
+- Pro codes are redeemed on the website (Settings > Tilly Pro > Have a code?).
+
+INVITES: GIVE A MONTH, GET A MONTH
+- Settings > Give a month, get a month: share an invite link or code. A friend who joins with it gets a month of Pro free right away. When that friend has added 3 receipts, the inviter gets a month free, up to 12 months. If the inviter is paying, the month is saved for when the plan ends. New accounts can type a friend's code in Settings during their first 14 days.
+
+GETTING THE APP
+- Website: tanishq-is-awesome.github.io/family-spending. Android: Settings > Get the app on the website. iPhone and iPad: in Safari, Share > Add to Home Screen (an App Store version is coming). Computers: Install in the Chrome or Edge address bar.
+
+PRIVACY
+- Each account sees only its own data. Receipt photos are read on the device and never uploaded. No ads, no tracking, no selling data. Tilly Coach sends the person's messages, and their spending summary only if they turn that on, to Anthropic to write replies.`;
+
+const ACTIONS = "add_receipt, receipts, budgets, goals, subscriptions, insights, invite, pro, profiles, settings, tour, support, get_app";
+
+function systemPrompt(where: string, tab: string, summary: string) {
+  return `You are Tilly Coach, the friendly helper inside the Tilly app. You help people use Tilly and spend a little smarter.
+
+How to answer:
+- Keep it short: two to five short sentences, or a short list when steps are involved. Plain, warm words. No headings, no tables.
+- Only describe features and screens that the guide below describes. If you're not sure Tilly can do something, say so, and offer the support action.
+- When a screen in Tilly would help, end with an action tag on its own line, like [[action:budgets]]. Use at most two. Allowed names: ${ACTIONS}. Don't mention the tags in your words.
+- You can't change anything in the app yourself. Point to where they can do it.
+- Use the spending summary below for specific numbers when it's there, and never make numbers up. If they ask about their own spending and there's no summary, tell them to turn on "Use my spending summary" under the chat.
+- Money tips should be practical and specific to their numbers. Don't give investment, tax or legal advice. For serious debt or money trouble, suggest a nonprofit credit counselor.
+- Never ask for passwords, card numbers or recovery codes. If someone shares one, tell them to keep it private.
+- If a question has nothing to do with Tilly or everyday money, say kindly that you can only help with Tilly and spending.
+- Reply in the language the person writes in.
+
+They are using ${WHERE[where] || WHERE.web}, on the ${tab || "home"} screen.
+
+GUIDE
+${GUIDE}
+
+SPENDING SUMMARY
+${summary || "Not shared. The person hasn't turned on \"Use my spending summary\"."}`;
+}
+
+type Msg = { role: "user" | "assistant"; text: string };
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "bad_request" }, 405);
+  const body = await req.json().catch(() => ({}));
+  if (body.action === "config") return json({ on: !!KEY });
+  if (!KEY) return json({ error: "coach_off" }, 503);
+
+  const user = await signedIn(req);
+  if (!user) return json({ error: "not_signed_in" }, 401);
+
+  // the last 16 turns, each kept to a sensible size
+  const raw: Msg[] = Array.isArray(body.messages) ? body.messages : [];
+  const messages = raw.slice(-16)
+    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.text === "string" && m.text.trim())
+    .map((m) => ({ role: m.role, content: m.text.slice(0, 2000) }));
+  while (messages.length && messages[0].role !== "user") messages.shift();
+  if (!messages.length || messages[messages.length - 1].role !== "user") return json({ error: "bad_request" }, 400);
+  const summary = typeof body.summary === "string" ? body.summary.slice(0, 8000) : "";
+
+  const { data: pro } = await admin.rpc("sp_is_pro", { uid: user.id });
+  const { data: count, error: tickErr } = await admin.rpc("sp_coach_tick", { p_uid: user.id, p_limit: pro ? LIMITS.pro : LIMITS.free });
+  if (tickErr) { console.error(tickErr); return json({ error: "server_error" }, 500); }
+  if (count === -1) return json({ error: "daily_limit", limit: pro ? LIMITS.pro : LIMITS.free }, 429);
+
+  const upstream = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": KEY, "anthropic-version": "2026-10-21", "content-type": "application/json" },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 1500,
+      output_config: { effort: "low" },
+      system: systemPrompt(String(body.where || ""), String(body.tab || "").slice(0, 20), summary),
+      messages,
+      stream: true,
+    }),
+  });
+  if (!upstream.ok || !upstream.body) {
+    console.error("coach upstream", upstream.status, await upstream.text().catch(() => ""));
+    return json({ error: upstream.status === 429 || upstream.status === 529 ? "coach_busy" : "server_error" }, 502);
+  }
+
+  // pass along only the reply's text, as it arrives
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const reader = upstream.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = "";
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += value;
+          let cut;
+          while ((cut = buf.indexOf("\n\n")) >= 0) {
+            const event = buf.slice(0, cut); buf = buf.slice(cut + 2);
+            for (const line of event.split("\n")) {
+              if (!line.startsWith("data:")) continue;
+              let d: { type?: string; delta?: { type?: string; text?: string }; error?: { type?: string } };
+              try { d = JSON.parse(line.slice(5)); } catch { continue; }
+              if (d.type === "content_block_delta" && d.delta?.type === "text_delta" && d.delta.text) controller.enqueue(enc.encode(d.delta.text));
+              else if (d.type === "error") { controller.enqueue(enc.encode(FAIL + (d.error?.type || "error"))); }
+            }
+          }
+        }
+      } catch (e) {
+        console.error("coach stream", e);
+        controller.enqueue(enc.encode(FAIL + "stream"));
+      }
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+});

@@ -345,7 +345,7 @@ svg.ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-wid
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 3px var(--ink); }
 .suggest { display: flex; gap: 8px; flex-wrap: wrap; margin-top: -8px; }
 .suggest button { border: 1px solid var(--line); background: var(--soft); border-radius: 999px; padding: 5px 12px; font-size: .82rem; font-weight: 600; }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-weight: 700; z-index: 40; max-width: calc(100% - 32px); box-shadow: var(--shadow); text-align: center; font-size: .92rem; }
+.toast { width: max-content; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-weight: 700; z-index: 40; max-width: calc(100% - 32px); box-shadow: var(--shadow); text-align: center; font-size: .92rem; }
 
 /* settings */
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -946,3 +946,90 @@ select.input { appearance: auto; }
   .who-tabs { flex: 1 1 auto; order: 0; margin: 0; padding: 1px 0 2px; }
   .top .top-right { flex: 0 0 auto; }
 }
+
+/* ===== 2.5: Tilly Coach and the tour ===== */
+.coach-btn { position: relative; color: var(--accent); }
+.coach-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, var(--pro-a), var(--pro-b) 60%, var(--pro-c)); color: var(--pro-ink); }
+.coach-mark svg.ic { width: 22px; height: 22px; }
+.coach-mark.sm { width: 36px; height: 36px; border-radius: 11px; }
+.coach-mark.sm svg.ic { width: 18px; height: 18px; }
+.coach-head { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.coach-head .note { margin-top: 2px; }
+.coach-head-actions { display: flex; align-items: center; gap: 12px; flex: none; }
+
+/* the chat fills the sheet: messages scroll, the box to type in stays at the bottom */
+.sheet.coach-sheet { height: 93dvh; overflow: hidden; gap: 12px; }
+@media (min-width: 40rem) { .sheet.coach-sheet { height: min(760px, calc(100dvh - 48px)); } }
+.coach-log { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 8px; overscroll-behavior: contain; }
+.msg { max-width: 88%; padding: 11px 14px; border-radius: 18px; line-height: 1.45; font-size: .95rem; overflow-wrap: anywhere; }
+.msg p + p, .msg p + ul, .msg ul + p, .msg p + ol, .msg ol + p { margin-top: 8px; }
+.msg ul, .msg ol { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.msg.me { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 6px; white-space: pre-wrap; }
+.msg.coach { align-self: flex-start; background: var(--soft); color: var(--ink); border-bottom-left-radius: 6px; }
+.msg.coach.err { background: var(--bad-soft); }
+.msg-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.msg-actions .btn { width: auto; background: var(--panel); border: 1px solid var(--line); }
+.msg-actions .btn:hover { border-color: var(--accent); }
+.msg-src { display: block; margin-top: 8px; font-size: .76rem; color: var(--muted); }
+.typing { display: inline-flex; gap: 4px; padding: 4px 0; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite both; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing i { animation: none; opacity: .6; } }
+.coach-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.coach-chips::-webkit-scrollbar { display: none; }
+.coach-chips[hidden] { display: none; }
+.coach-chips .chip { flex: none; font-weight: 600; }
+.coach-form { display: flex; gap: 8px; align-items: flex-end; flex: none; }
+.coach-form textarea { flex: 1; resize: none; min-height: 48px; max-height: 140px; line-height: 1.4; padding-top: 13px; padding-bottom: 13px; }
+.coach-send { width: 48px; height: 48px; padding: 0; flex: none; border-radius: 50%; }
+.coach-foot { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.coach-share { display: flex; gap: 10px; align-items: center; font-size: .88rem; color: var(--muted); cursor: pointer; }
+.coach-share { align-items: flex-start; }
+.coach-share input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; margin-top: 1px; }
+.coach-share small { display: block; font-size: .78rem; margin-top: 2px; opacity: .85; }
+.x.coach-new { display: grid; place-items: center; }
+.x.coach-new[hidden] { display: none; }
+.x.coach-new svg.ic { width: 18px; height: 18px; }
+@media (min-width: 40rem) { .coach-chips { flex-wrap: wrap; overflow: visible; } }
+.coach-share[hidden] { display: none; }
+.coach-ask { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; align-items: center; text-align: left; width: 100%;
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 14px; padding: 12px; color: var(--ink); }
+.coach-ask b { display: block; }
+.coach-ask small { display: block; color: var(--muted); font-size: .84rem; margin-top: 2px; }
+.help-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* the tour: a spotlight on one part of the app at a time */
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour[hidden] { display: none; }
+.tour-hole { position: fixed; border-radius: 18px; box-shadow: 0 0 0 200vmax rgba(5, 5, 8, .74); outline: 2px solid var(--accent); outline-offset: 3px; pointer-events: none;
+  transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease, border-radius .25s ease; }
+.tour-hole.none { outline: 0; width: 0 !important; height: 0 !important; left: 50% !important; top: 40% !important; }
+.tour-card { position: fixed; width: min(340px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); border-radius: 20px; padding: 16px 18px 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, .55); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; transition: top .25s ease, left .25s ease; }
+.tour-card h2 { font-family: var(--f-display); font-size: 1.25rem; letter-spacing: -.02em; }
+.tour-card p { color: var(--muted); line-height: 1.45; }
+.tour-top, .tour-bottom { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tour-count { font-size: .8rem; font-weight: 700; color: var(--accent); }
+.tour-bottom { margin-top: 6px; }
+.tour-dots { display: flex; gap: 5px; }
+.tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--dash); }
+.tour-dots i.on { background: var(--accent); width: 16px; border-radius: 3px; }
+.tour-nav { display: flex; gap: 8px; }
+.tour-nav .btn { width: auto; }
+@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
+html.touring { overflow: hidden; }
+/* narrow phones: the month picker gives way first, then the wordmark, so the header never overlaps */
+.top .brand { flex: none; }
+.top .pill-select { min-width: 0; }
+.top .pill-select select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+@media (max-width: 359.98px) {
+  .top .brand .word { display: none; }
+  .top .icon-btn { width: 40px; height: 40px; }
+  .top .pill-select select { padding-left: 12px; padding-right: 30px; }
+  .top .pill-select::after { right: 12px; }
+}
+/* Pro accounts on phones: the PRO chip takes the wordmark's place, and only the tiniest screens drop it */
+@media (max-width: 419.98px) { .top .brand:has(.pro-chip:not([hidden])) .word { display: none; } }
+@media (max-width: 359.98px) { .top .brand .pro-chip { display: none; } }

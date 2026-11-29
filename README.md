@@ -8,6 +8,7 @@ Keep every receipt, see who spent what, and find ways to save. Scan a receipt, p
 - **Legal:** `terms.html` and `privacy.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money.
 - **Offline:** each device keeps a copy of the account's data, and changes made offline sync when the connection is back.
 - **Demo:** add `#demo` to the address.
+- **Help:** Tilly Coach answers questions in the app, and new accounts get a short tour (see below).
 - **Apps:** the Android app is built and published by GitHub Actions (`.github/workflows/android.yml`) and the iPhone app is checked and sent to TestFlight by `ios.yml`. `store/README.md` covers publishing on GitHub, Google Play and the App Store, and `store/` holds the listing text and screenshots.
 
 ## Build the phone app
@@ -78,6 +79,21 @@ select public.sp_make_promo_code('Launch', 30, 100);   -- 30 days of Pro, up to 
 ```
 
 Each call prints a new code like `TILLY-ABCD-EFGH-JKMN`. Only a hash of it is stored.
+
+## Tilly Coach and the tour
+
+- **Tilly Coach** (the chat button in the header, and in Help) answers questions about using Tilly. With the person's OK ("Use my spending summary", off by default), it also sees a summary of their totals that the app builds on the device, and gives tips that fit their numbers. Chats live only in the app's memory.
+- Replies come from Claude through the `coach` edge function, which keeps the API key on the server, checks the signed-in user and streams the reply back. Free accounts can send 30 messages a day and Pro accounts 100 (`sp_coach_usage`, counted by `sp_coach_tick`). Its instructions, including everything the coach knows about Tilly, are in `supabase/functions/coach/index.ts`: update them when features change.
+- Until the key is set, and in the demo or offline, the coach answers from a built-in guide in `app.js` (`COACH_GUIDE`), so it always works.
+- **The tour** runs once for a new account, right after the welcome screen, and any time from Help or Settings.
+
+### Turn on the AI coach
+
+1. Make an account at [console.anthropic.com](https://console.anthropic.com), add billing, and create an API key.
+2. In Supabase, go to Edge Functions, then Secrets, and add `ANTHROPIC_API_KEY`.
+3. Optional: add `COACH_MODEL` to use a different Claude model (the default is `claude-haiku-5-5`, which is fast and inexpensive).
+
+The app picks it up by itself: the coach's subtitle changes from "Answers from the Tilly guide" to "Ask about Tilly or your money", and the spending summary switch appears.
 
 ### Support messages
 
