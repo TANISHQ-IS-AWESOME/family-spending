@@ -40,6 +40,17 @@ function isPro(e: Ent) {
   const grace = e.source === "stripe" ? 3 * 864e5 : 0;
   return new Date(e.current_period_end).getTime() > Date.now() - grace;
 }
+// the access token's claims (getUser has already checked the token, so reading them is safe)
+function claims(req: Request): { aal?: string } {
+  try {
+    const part = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").split(".")[1] || "";
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+  } catch { return {}; }
+}
+// with 2-step sign-in on, a session that has only done the password step can't do this
+const mfaOk = (req: Request, user: { factors?: { status: string }[] }) =>
+  !(user.factors || []).some((f) => f.status === "verified") || claims(req).aal === "aal2";
 async function signedIn(req: Request) {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
@@ -92,6 +103,7 @@ Deno.serve(async (req) => {
 
     if (body.action === "portal") {
       if (!KEY) return json({ error: "payments_off" }, 503);
+      if (!mfaOk(req, user)) return json({ error: "mfa_required" }, 403);
       if (!ent?.stripe_customer_id) return json({ error: "no_subscription" }, 404);
       const portal = await getStripe().billingPortal.sessions.create({ customer: ent.stripe_customer_id, return_url: `${APP_URL}#settings` });
       return json({ url: portal.url });

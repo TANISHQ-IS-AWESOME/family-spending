@@ -1033,3 +1033,35 @@ html.touring { overflow: hidden; }
 /* Pro accounts on phones: the PRO chip takes the wordmark's place, and only the tiniest screens drop it */
 @media (max-width: 419.98px) { .top .brand:has(.pro-chip:not([hidden])) .word { display: none; } }
 @media (max-width: 359.98px) { .top .brand .pro-chip { display: none; } }
+
+/* ===== 2.6: family sharing and 2-step sign-in ===== */
+.family-card { display: flex; flex-direction: column; gap: 14px; }
+.fam-mark { color: var(--accent); background: var(--accent-soft); }
+.fam-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 359.98px) { .fam-actions { grid-template-columns: 1fr; } }
+.fam-count { margin: 2px 0 -6px; }
+.fam-members { list-style: none; display: flex; flex-direction: column; margin: 0; padding: 0; }
+.fam-member { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.fam-member:first-child { border-top: 0; padding-top: 2px; }
+.fam-av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
+.fam-who { min-width: 0; }
+.fam-who b { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-who small { display: block; color: var(--muted); font-size: .82rem; margin-top: 1px; }
+.fam-foot { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.fam-code-input { letter-spacing: .16em; font-size: 1.15rem; text-transform: uppercase; }
+.check-row { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; cursor: pointer; }
+.check-row[hidden] { display: none; }
+.check-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--accent); }
+.check-row b { display: block; font-weight: 700; }
+.check-row small { display: block; color: var(--muted); font-size: .84rem; margin-top: 2px; }
+.wel-family { display: inline-flex; gap: 8px; align-items: center; font-size: .9rem; }
+.wel-family svg.ic { width: 18px; height: 18px; }
+.mfa-sheet .step-label { margin-top: 6px; }
+.mfa-qr { display: grid; place-items: center; background: #fff; border-radius: 16px; padding: 12px; width: max-content; margin: 4px auto 0; }
+.mfa-qr img { display: block; width: 176px; height: 176px; }
+.mfa-open { align-self: center; width: auto; }
+.mfa-open[hidden] { display: none; }
+.mfa-key { display: flex; gap: 10px; align-items: center; background: var(--soft); border: 1px dashed var(--dash); border-radius: 12px; padding: 8px 8px 8px 12px; }
+.mfa-key code { flex: 1; min-width: 0; font-family: var(--f-mono); font-size: .92rem; letter-spacing: .06em; overflow-wrap: anywhere; color: var(--ink); }
+.mfa-key-note { margin-top: 4px; }
+.mfa-code { font-size: 1.6rem; letter-spacing: .4em; text-align: center; padding-left: .4em; }

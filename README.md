@@ -80,6 +80,20 @@ select public.sp_make_promo_code('Launch', 30, 100);   -- 30 days of Pro, up to 
 
 Each call prints a new code like `TILLY-ABCD-EFGH-JKMN`. Only a hash of it is stored.
 
+## Family sharing
+
+- Settings > Family sharing: one person makes a family and gets a 10-character family code (or a `?family=CODE` link). Everyone else makes their own account and joins with the code. Up to 6 people.
+- The family's profiles, receipts, taxes, budgets, goals and subscriptions live under the owner's account. `sp_data_owner()` returns that account for any member, and the row rules and column defaults use it, so the app reads and writes shared data without knowing about families.
+- Joining can bring the joiner's own data into the family (`sp_move_data`), or leave it in their account, hidden until they leave. The owner can rename, remove people, make a new code or stop sharing. If the owner deletes their account, `sp_family_handoff` gives the family and its data to the next member first.
+- The `sp_family_*` functions are the only way in; wrong codes are limited to 10 an hour per account.
+
+## Security
+
+- Supabase encrypts data in transit (TLS) and at rest (AES-256). Row rules keep each account to its own data or its family's.
+- 2-step sign-in (TOTP through Supabase Auth MFA): restrictive row rules (`sp_mfa_ok()`) refuse an account's data until a session with 2-step on has done the second step. The account and billing functions also check for it before replacing a recovery code, deleting an account or opening the billing portal. A recovery code resets the password and turns 2-step sign-in off, for a lost authenticator.
+- The website sends a content security policy (in `index.html`; the phone build leaves it out because Capacitor adds its own script), so only Tilly's own scripts run.
+- Optional, in the Supabase dashboard: under Authentication, raise the minimum password length to 8 to match the app, and turn on leaked password protection (Pro plan).
+
 ## Tilly Coach and the tour
 
 - **Tilly Coach** (the chat button in the header, and in Help) answers questions about using Tilly. With the person's OK ("Use my spending summary", off by default), it also sees a summary of their totals that the app builds on the device, and gives tips that fit their numbers. Chats live only in the app's memory.

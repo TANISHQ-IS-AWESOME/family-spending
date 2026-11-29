@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--csp--><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uvbadnjcisuzgypzqyub.supabase.co wss://uvbadnjcisuzgypzqyub.supabase.co https://api.frankfurter.dev https://open.er-api.com https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'"><!--/csp-->
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Tilly</title>
 <meta name="description" content="Tilly keeps every receipt, shows who spent what, and finds ways to save. Snap a receipt, pick a profile, see the totals.">
 <meta name="theme-color" content="#121216">
@@ -17,8 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
-<script>try{var a=localStorage.getItem('tilly-accent');if(a&&a!=='gold'&&a!=='blue')document.documentElement.setAttribute('data-accent',a);}catch(e){}</script>
-<link rel="stylesheet" href="app.css?v=202611290048">
+<script src="boot.js?v=202611292146"></script>
+<link rel="stylesheet" href="app.css?v=202611292146">
 </head>
 <body>
 
@@ -385,6 +387,8 @@
     <div class="faq">
       <details><summary>How do I add a receipt?</summary><p>Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the items and prices for you. Check each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
       <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly, and with your OK, gives tips based on your spending. Tap the chat button at the top of the screen. It uses AI from Anthropic: your questions, and a summary of your totals only if you turn that on, are sent to write each reply. Chats aren't saved in Tilly. When the AI isn't available, answers come from the built-in Tilly guide.</p></details>
+      <details><summary>How do I share Tilly with my family?</summary><p>In Settings, under Family sharing, tap Create a family. You get a family code to send to everyone else. They make their own Tilly account, go to Settings, tap Join with a code and type it in. Then you all see and add to the same profiles, receipts, budgets, goals and subscriptions, each from your own phone. A family can have up to 6 people. The person who made it can remove people or make a new code.</p></details>
+      <details><summary>How do I keep my account safe?</summary><p>Use a password you don't use anywhere else, keep your recovery code somewhere safe, and turn on 2-step sign-in in Settings, then Account. With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough. Everything you store travels encrypted and is kept encrypted on our servers.</p></details>
       <details><summary>Are my receipt photos uploaded?</summary><p>No. Tilly reads receipts on your device. The photo never leaves it. Only the items you choose to add are saved to your account.</p></details>
       <details><summary>The scanner got something wrong</summary><p>Scanning works best with a flat, well-lit receipt and the whole thing in the frame. You can fix any line before adding it, and change a saved receipt later: open Receipts, tap Edit, then Edit receipt.</p></details>
       <details><summary>What is a profile?</summary><p>A profile is anyone or anything you want a separate total for: you, a partner, the kids, the household or a side business. Free accounts can have 3 profiles. Pro has no limit.</p></details>
@@ -441,16 +445,54 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.5</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.6</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="family"></span><div><strong>Family sharing</strong><span>Share one set of profiles and receipts with your family, each on your own account. Create a family in Settings and send everyone the code.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="shield"></span><div><strong>2-step sign-in</strong><span>Turn it on in Settings, then Account, and signing in also asks for a code from your authenticator app.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="coach"></span><div><strong>Meet Tilly Coach</strong><span>Tap the chat button at the top to ask anything about Tilly. Turn on your spending summary and it suggests ways to save that fit you.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="map"></span><div><strong>A quick tour</strong><span>New accounts get a one-minute tour of the app. Take it any time from Help.</span></div></li>
       <li><span class="hl-ic" style="--c:var(--accent)" data-ic="profiles"></span><div><strong>A tab for each person</strong><span>Tap a name at the top to see only their receipts, totals, insights and budget on every screen. Everyone still shows all of you together.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="gift"></span><div><strong>Give a month, get a month</strong><span>Invite friends from Settings. When one joins and adds 3 receipts, you both get a month of Pro free, up to 12 months.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="star"></span><div><strong>Pay your way</strong><span>Get Pro with Apple Pay, Google Pay or any card, or through the App Store and Google Play in the phone apps.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
+</div>
+
+<!-- ============ FAMILY ============ -->
+<div class="sheet-bg" id="sheet-family" hidden>
+  <form class="sheet" role="dialog" aria-modal="true" aria-labelledby="fam-title" id="fam-form" novalidate>
+    <div class="sheet-head"><h2 id="fam-title">Join a family</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <p class="note" id="fam-intro"></p>
+    <label class="field" for="fam-code" id="fam-code-field">Family code
+      <input class="input mono fam-code-input" id="fam-code" type="text" maxlength="14" placeholder="ABCDE-FGHJK" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+    <label class="field" for="fam-name" id="fam-name-field" hidden>Family name
+      <input class="input" id="fam-name" type="text" maxlength="40" placeholder="The Smiths" autocomplete="off">
+    </label>
+    <label class="check-row" id="fam-bring-row" hidden><input type="checkbox" id="fam-bring" checked><span><b id="fam-bring-label">Add my receipts to the family</b><small id="fam-bring-note">If you don't, they stay in your account, hidden while you're in the family.</small></span></label>
+    <p class="status err" id="fam-err" aria-live="polite"></p>
+    <button class="btn primary" type="submit" id="fam-submit">Join family</button>
+  </form>
+</div>
+
+<!-- ============ 2-STEP SIGN-IN ============ -->
+<div class="sheet-bg" id="sheet-mfa" hidden data-sticky>
+  <form class="sheet mfa-sheet" role="dialog" aria-modal="true" aria-labelledby="mfa-title" id="mfa-form" novalidate>
+    <div class="sheet-head"><h2 id="mfa-title">Turn on 2-step sign-in</h2><button class="x" type="button" id="mfa-x" aria-label="Close">×</button></div>
+    <div id="mfa-setup" hidden>
+      <p class="note">Signing in will also need a 6-digit code from an authenticator app, like Google Authenticator, Microsoft Authenticator, 1Password or Authy. A stolen password alone won't get anyone in.</p>
+      <p class="step-label">1. Add Tilly to your authenticator app</p>
+      <div class="mfa-qr"><img id="mfa-qr" alt="QR code to scan with your authenticator app" width="176" height="176"></div>
+      <a class="btn ghost small mfa-open" id="mfa-open" href="#">Open in my authenticator app</a>
+      <p class="note mfa-key-note">Can't scan it? Type this key into the app:</p>
+      <div class="mfa-key"><code id="mfa-secret"></code><button class="btn ghost small" type="button" id="mfa-copy">Copy</button></div>
+      <p class="step-label">2. Type the 6-digit code it shows</p>
+    </div>
+    <p class="note" id="mfa-ask" hidden>Open your authenticator app and type the 6-digit code it shows for Tilly.</p>
+    <input class="input mono mfa-code" id="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" aria-label="6-digit code">
+    <p class="status err" id="mfa-err" aria-live="polite"></p>
+    <button class="btn primary" type="submit" id="mfa-submit">Turn on</button>
+    <button class="text-btn center" type="button" id="mfa-lost" hidden>Lost your authenticator? Use your recovery code</button>
+  </form>
 </div>
 
 <!-- ============ TILLY COACH ============ -->
@@ -519,6 +561,7 @@
     <p class="status err" id="wel-err" aria-live="polite"></p>
     <button class="btn primary" type="submit" id="wel-go">Get started</button>
     <button class="text-btn center" type="button" id="wel-skip">Skip for now</button>
+    <button class="text-btn center wel-family" type="button" id="wel-family"><span data-ic="family"></span>Joining your family? Use a family code</button>
   </form>
 </div>
 
@@ -555,10 +598,10 @@
 </div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202611290048"></script>
-<script src="vendor/qrcode.js?v=202611290048"></script>
-<script src="vendor/supabase.js?v=202611290048"></script>
-<script src="scan.js?v=202611290048"></script>
-<script src="app.js?v=202611290048"></script>
+<script src="vendor/capacitor.js?v=202611292146"></script>
+<script src="vendor/qrcode.js?v=202611292146"></script>
+<script src="vendor/supabase.js?v=202611292146"></script>
+<script src="scan.js?v=202611292146"></script>
+<script src="app.js?v=202611292146"></script>
 </body>
 </html>

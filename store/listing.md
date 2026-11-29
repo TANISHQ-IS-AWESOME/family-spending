@@ -25,6 +25,10 @@ STAY ON BUDGET
 • A monthly budget with a daily spending allowance
 • Savings goals with a plan for each month
 
+SHARE WITH YOUR FAMILY
+• One set of profiles and receipts for the whole family, each on their own account
+• Join with a family code; up to 6 people
+
 HELP WHEN YOU NEED IT
 • Tilly Coach answers any question about the app, and with your OK, suggests ways to save based on your own totals
 • A one-minute tour when you start
@@ -45,7 +49,7 @@ Privacy: https://tanishq-is-awesome.github.io/family-spending/privacy.html
 receipts,budget,expense,spending,family,scanner,grocery,savings,money,tracker,split,household
 
 ## Promotional text (App Store) [170]
-New: Tilly Coach answers your questions and finds ways to save. Plus, invite friends and you both get Tilly Pro free.
+New: family sharing, so everyone in your home sees the same receipts. Plus 2-step sign-in and Tilly Coach.
 
 ## Category
 - App Store: Finance (secondary: Productivity)

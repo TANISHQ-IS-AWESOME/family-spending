@@ -34,7 +34,7 @@ a { color: var(--accent); }
 <main>
   <div class="top"><a class="brand" href="./">Tilly</a><a href="./">Back to Tilly</a></div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: November 28, 2026</p>
+  <p class="updated">Last updated: November 29, 2026</p>
   <div class="box">
   <p>This policy explains what Tilly ("we," "us") collects when you use the Tilly website and apps, why we collect it, who helps us run the service, and the choices you have.</p>
 
@@ -44,6 +44,8 @@ a { color: var(--accent); }
       <li>Receipt photos are read on your device and never uploaded.</li>
       <li>No ads, no selling your data, and no third-party tracking or analytics.</li>
       <li>Tilly Coach is optional. It sends your questions to Anthropic's AI to write replies, plus a summary of your totals only if you turn that on.</li>
+      <li>Family sharing is optional. Everyone in a family sees the family's profiles and receipts, and each other's email addresses.</li>
+      <li>Your data is encrypted on the way to our servers and while it's stored there.</li>
       <li>You can export or delete everything at any time.</li>
     </ul>
   </div>
@@ -55,6 +57,8 @@ a { color: var(--accent); }
     <li><strong>Pro status.</strong> Whether you have Pro, how you got it (trial, code, invites or subscription) and when it ends. If you subscribe through Stripe, Stripe gives us a customer number, a subscription number and the subscription's status. If you subscribe in the App Store or Google Play, we receive the store's signed record of the purchase (such as a transaction or purchase-token number, the product, its renewal date and whether it was refunded) and keep the subscription's identifier and status. Apple, Google and Stripe handle your payment details: we never receive or store your card number.</li>
     <li><strong>Invites.</strong> Your invite code, who joined with it (as account numbers, not names or emails) and which invites have earned free months. To decide whether an invite counts, we check whether the new account's email is confirmed and how many receipts it has, but we never show you anything about the people you invited beyond these counts.</li>
     <li><strong>Tilly Coach.</strong> When you ask the coach something, your messages in that chat pass through our server to Anthropic to write the reply. If you turn on "Use my spending summary," the app also sends a summary it builds on your device: your profile names, totals by month, person, category and store, your budgets, goals and subscriptions, and the savings tips Tilly found. It never includes receipt photos or the items on single receipts. We don't store your chats. We keep only a count of how many messages each account sends each day, to apply the daily limit.</li>
+    <li><strong>Family sharing.</strong> If you make or join a family, we keep its name and code, who is in it (their accounts and when they joined), and, for up to a day, wrong family codes tried from your account, to stop anyone guessing codes.</li>
+    <li><strong>2-step sign-in.</strong> If you turn it on, our sign-in provider keeps the secret your authenticator app shares with it, to check your codes.</li>
     <li><strong>Support messages.</strong> What you send through Contact support, its topic, the reply email you give us, and basic app details (the app version and whether you use the web, Android or iPhone version).</li>
     <li><strong>Technical information.</strong> When you use Tilly, our hosting providers process standard request information such as your IP address, browser type and the time of the request, to deliver the service and keep it secure. Some of this is kept briefly in their logs.</li>
   </ul>
@@ -62,7 +66,8 @@ a { color: var(--accent); }
 
   <h2>2. Where your data is kept</h2>
   <ul>
-    <li><strong>In your account,</strong> in our database at Supabase. Database rules make sure each account can read and change only its own data.</li>
+    <li><strong>In your account,</strong> in our database at Supabase. Database rules make sure each account can read and change only its own data, or its family's.</li>
+    <li><strong>In your family,</strong> if you're in one. A family's profiles, receipts, subscriptions, budgets and goals are stored under the account of the person who made the family. Everyone in the family can see and change them, and sees the email addresses of the others in it. Receipts you had before joining stay in your own account unless you choose to add them to the family.</li>
     <li><strong>On your device.</strong> Tilly keeps a copy of your account's data, your preferences (like currency and accent color) and your sign-in in your browser's or app's storage, so it opens quickly and works offline. Signing out removes the copy of your data from that device.</li>
   </ul>
 
@@ -93,6 +98,7 @@ a { color: var(--accent); }
 
   <h2>5. How long we keep it</h2>
   <p>Chats with Tilly Coach aren't saved in your account. They stay in the app until you start a new chat, sign out or close it.</p>
+  <p>If the person who made a family deletes their account, the family and its data go to the next person in it, so everyone else keeps them. If anyone else in a family deletes their account, they leave the family, and what they added stays with it.</p>
   <p>We keep your data until you delete it or your account. Deleting your account (Settings, then Account, then Delete account) permanently deletes your account, profiles, receipts, subscriptions, budgets, goals, Pro status, invite records, coach message counts and support messages from our database. Copies can remain in backups for a short time until they are replaced. Stripe, Apple and Google keep payment records for as long as the law requires.</p>
 
   <h2>6. Your choices and rights</h2>
@@ -104,7 +110,7 @@ a { color: var(--accent); }
   <p>Depending on where you live, for example California or the European Union and United Kingdom, you may have the right to access, correct, delete or port your data, or to object to some uses of it. You can do most of this in the app. For anything else, contact us. We won't treat you differently for using these rights. In the EU and UK, we process your data to provide the service you asked for, to keep it secure, and, where needed, with your consent.</p>
 
   <h2>7. Security</h2>
-  <p>Data travels over encrypted connections (HTTPS), and database rules keep each account's data separate. No system is perfectly secure, so please use a strong password and keep your recovery code private.</p>
+  <p>Data travels over encrypted connections (HTTPS) and is stored encrypted (AES-256) by our database provider. Database rules keep each account's data separate, and an account with 2-step sign-in turned on can't open its data until the code from its authenticator app is entered too. The website only runs Tilly's own code. No system is perfectly secure, so please use a password you don't use anywhere else, turn on 2-step sign-in, and keep your recovery code private.</p>
 
   <h2>8. Children</h2>
   <p>Tilly isn't meant for children under 13, and we don't knowingly collect personal information from them. If you believe a child under 13 has given us personal information, contact us and we'll delete it. Teens from 13 to 17 should use Tilly with a parent's or guardian's permission.</p>

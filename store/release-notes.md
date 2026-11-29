@@ -1,3 +1,10 @@
+## Tilly 2.6
+
+- **Family sharing.** Share one set of profiles, receipts, budgets and goals with your family, each on your own account. Create a family in Settings and send everyone the code.
+- **2-step sign-in.** Turn it on in Settings, then Account, and signing in also asks for a code from your authenticator app.
+- **Sign out everywhere.** Lost a phone? Sign out on every device from Settings.
+- **Meet Tilly Coach.** Tap the chat button at the top to ask anything about Tilly.
+
 ## Tilly 2.5
 
 - **Meet Tilly Coach.** Tap the chat button at the top to ask anything about Tilly. Turn on your spending summary and it suggests ways to save that fit your numbers.

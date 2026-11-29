@@ -8,7 +8,7 @@
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
   const COACH_FN = SUPABASE_URL + '/functions/v1/coach';
-  const APP_VERSION = '2.5';
+  const APP_VERSION = '2.6';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
@@ -78,6 +78,7 @@
     share: '<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
     phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/>',
     coach: '<path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.6A7.5 7.5 0 1 1 20 11.5z"/><path d="M12.5 8l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    family: '<circle cx="9" cy="7.5" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="10" r="2.2"/><path d="M16 14.6a4.6 4.6 0 0 1 5.5 4.4"/>',
     send: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
     map: '<path d="M9 4.5l-5 2v13l5-2 6 2 5-2v-13l-5 2z"/><path d="M9 4.5v13M15 6.5v13"/>',
     doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
@@ -362,6 +363,7 @@
     async redeemCode(code) { const { data, error } = await sb.rpc('sp_redeem_code', { p_code: code }); if (error) throw error; return data; },
     async referralStatus() { const { data, error } = await sb.rpc('sp_referral_status'); if (error) throw error; return data; },
     async claimReferral(code) { const { data, error } = await sb.rpc('sp_claim_referral', { p_code: code }); if (error) throw error; return data; },
+    async family(action, args) { const { data, error } = await sb.rpc('sp_family_' + action, args || {}); if (error) throw error; return data; },
     async sendFeedback(row) { const { error } = await sb.from('sp_feedback').insert(row); if (error) throw error; },
   };
   function receiptOps({ profile_id, date, store, items, tax }) {
@@ -534,11 +536,14 @@
     async redeemCode() { return { error: 'demo' }; },
     async referralStatus() { return { code: 'DEMO24K', joined: 3, waiting: 1, rewarded: 2, capped: 0, max_rewards: 12, reward_days: 30, needs_receipts: 3, banked_days: 0, claimed: false, can_claim: false }; },
     async claimReferral() { return { error: 'demo' }; },
+    async family() { return DEMO_FAM; },
     async sendFeedback() { throw { code: 'demo' }; },
   };
   const db = () => (mode === 'demo' ? demo : remote);
 
+  let lastLoadAt = 0;
   async function refresh() {
+    lastLoadAt = Date.now();
     try {
       let d = await db().load();
       subscriptions = d.subscriptions || [];
@@ -2248,6 +2253,317 @@
     return h('section', { class: 'card invite-card' }, ...parts);
   }
 
+  // ---------- FAMILY SHARING ----------
+  // Everyone in a family signs in with their own account and sees the same profiles, receipts, budgets, goals and
+  // subscriptions. The data lives under the family owner's account and the database rules follow the family,
+  // so the rest of the app doesn't need to know. Up to 6 people; the owner can remove people or make a new code.
+  const FAM_KEY = 'tilly-family-code'; // a code from a ?family= link, kept until the person has signed in
+  let fam = null, famErr = false, famLoading = false, famLoadedAt = 0, famMode = 'join';
+  const famCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^(.{5})(.+)$/, '$1-$2');
+  const famLink = (c) => `${WEB_URL}?family=${String(c || '').replace(/[^A-Z0-9]/gi, '')}`;
+  const famSeenKey = () => 'tilly-family-seen-' + userId();
+  const DEMO_FAM = { in_family: true, owner: true, name: 'The Parkers', code: 'DEMOFAMILY', max: 6, members: [
+    { id: 'd1', email: 'you@example.com', role: 'owner', me: true, joined_at: '2026-10-02T12:00:00Z' },
+    { id: 'd2', email: 'maya@example.com', role: 'member', me: false, joined_at: '2026-10-05T12:00:00Z' },
+    { id: 'd3', email: 'jordan@example.com', role: 'member', me: false, joined_at: '2026-11-12T12:00:00Z' }] };
+  const FAM_ERRORS = {
+    bad_code: "That code didn't work. Check it with your family and try again.",
+    too_many_tries: 'Too many wrong codes. Wait an hour and try again.',
+    family_full: 'That family already has 6 people.',
+    in_family: "You're already in a family. Leave it first, in Settings.",
+    mfa_required: 'Finish 2-step sign-in first.',
+    not_owner: 'Only the person who made the family can do that.',
+    owner: "You made this family, so you can't leave it. You can stop sharing instead.",
+    not_member: "That person isn't in your family anymore.",
+    bad_name: 'Give your family a name.',
+    not_signed_in: 'Sign in again and try once more.',
+  };
+  const famDemo = () => { toast('Create a free account to share Tilly with your family'); };
+  function rememberMembers(f) { if (f && f.in_family) ls.set(famSeenKey(), f.members.map((m) => m.id).join(',')); else ls.del(famSeenKey()); }
+  let famPromise = null;
+  function loadFamily(force) {
+    if (mode !== 'remote' || !session || session.offlineOnly) return Promise.resolve(fam);
+    if (famPromise) return famPromise; // one request at a time; everyone waits for the same answer
+    if (!force && fam && Date.now() - famLoadedAt < 60e3) return Promise.resolve(fam);
+    famLoading = true;
+    famPromise = (async () => {
+      try {
+        const d = await db().family('status');
+        if (d && !d.error) {
+          // say when someone new has joined since this device last looked
+          const seen = (ls.get(famSeenKey()) || '').split(',').filter(Boolean);
+          const fresh = d.in_family && seen.length ? d.members.filter((m) => !m.me && !seen.includes(m.id)) : [];
+          fam = d; famErr = false; famLoadedAt = Date.now(); rememberMembers(d);
+          if (fresh.length) toast(fresh.length === 1 ? `${fresh[0].email} joined your family` : `${fresh.length} people joined your family`);
+        } else famErr = true;
+      } catch { famErr = true; }
+      famLoading = false; famPromise = null;
+      if (tab === 'settings' && !$('app').hidden && !document.querySelector('.family-card :focus')) render();
+      return fam;
+    })();
+    return famPromise;
+  }
+  async function familyChanged() { month = null; filterProfile = 'all'; heroShown = null; await refresh(); }
+  async function famDo(action, args) {
+    if (mode === 'demo') { famDemo(); return null; }
+    const d = await db().family(action, args);
+    if (d && d.error) { toast(FAM_ERRORS[d.error] || "That didn't work. Try again."); return null; }
+    fam = d; famLoadedAt = Date.now(); rememberMembers(d);
+    return d;
+  }
+  function familyCard() {
+    const f = mode === 'demo' ? DEMO_FAM : fam;
+    const head = (title, note) => h('div', { class: 'invite-top' },
+      h('span', { class: 'invite-mark fam-mark', 'aria-hidden': 'true' }, icon('family')),
+      h('div', null, h('h2', { text: title }), h('p', { class: 'note', text: note })));
+    if (!f) {
+      if (mode === 'remote' && !famLoading && !famErr) loadFamily();
+      return h('section', { class: 'card family-card' }, head('Family sharing', 'Share one set of profiles and receipts with your family.'),
+        h('p', { class: 'note', text: famErr || (session && session.offlineOnly) ? 'Connect to the internet to see your family.' : 'Checking your family…' }));
+    }
+    if (!f.in_family) {
+      return h('section', { class: 'card family-card' },
+        head('Family sharing', 'Share one set of profiles, receipts, budgets and goals with your family. Everyone signs in with their own account and sees changes as they happen.'),
+        h('div', { class: 'fam-actions' },
+          h('button', { class: 'btn primary', onclick: () => openFamilySheet('create') }, icon('plus'), 'Create a family'),
+          h('button', { class: 'btn ghost', onclick: () => openFamilySheet('join') }, 'Join with a code')));
+    }
+    const owner = !!f.owner, n = f.members.length, max = f.max || 6;
+    const members = h('ul', { class: 'fam-members' }, f.members.map((m) => h('li', { class: 'fam-member' },
+      h('span', { class: 'fam-av', 'aria-hidden': 'true', text: (m.email || '?')[0].toUpperCase() }),
+      h('div', { class: 'fam-who' }, h('b', { text: m.me ? 'You' : m.email }),
+        h('small', { text: m.role === 'owner' ? 'Made this family' : `Joined ${fmtDay(m.joined_at)}` })),
+      owner && !m.me ? armButton('btn ghost small', 'Remove', 'Tap again', async () => {
+        const d = await famDo('remove', { p_user: m.id }); if (d) { toast(`${m.email} left the family`); render(); }
+      }) : null)));
+    const parts = [
+      head(f.name, owner ? 'You made this family. Everyone in it sees and adds to the same profiles, receipts, budgets and goals.' : 'You share this family’s profiles, receipts, budgets and goals.'),
+      h('div', { class: 'invite-link' },
+        h('div', { class: 'il-main' }, h('span', { class: 'il-label', text: 'Family code' }), h('b', { class: 'il-code', text: famCode(f.code) })),
+        h('button', { class: 'btn ghost small', onclick: () => copyFamily(f) }, 'Copy')),
+      n < max ? h('button', { class: 'btn primary', onclick: () => shareFamily(f) }, icon('share'), 'Invite family') : h('p', { class: 'note', text: `This family is full: ${max} people is the most.` }),
+      h('p', { class: 'step-label fam-count', text: `${n} of ${max} people` }),
+      members,
+    ];
+    const own = f.own && (f.own.receipts || f.own.profiles) ? f.own : null;
+    if (!owner && own) parts.push(h('p', { class: 'note', text: `Your own ${[own.receipts ? plural(own.receipts, 'receipt') : null, own.profiles ? plural(own.profiles, 'profile') : null].filter(Boolean).join(' and ')} from before you joined are kept in your account. They come back if you leave.` }));
+    const foot = owner
+      ? [h('button', { class: 'link', text: 'Rename', onclick: () => openFamilySheet('rename') }),
+        armButton('link', 'Make a new code', 'Tap again: the old code stops working', async () => { const d = await famDo('new_code'); if (d) { toast('New family code made. The old one no longer works.'); render(); } }),
+        armButton('danger-link', 'Stop sharing', n > 1 ? 'Tap again: everyone else leaves' : 'Tap again to stop', async () => { const d = await famDo('stop'); if (d) { toast('Family sharing is off. Your receipts stay with you.'); await familyChanged(); } })]
+      : [armButton('danger-link', 'Leave family', 'Tap again to leave', async () => { const d = await famDo('leave'); if (d) { toast(`You left ${f.name}`); await familyChanged(); } })];
+    parts.push(h('div', { class: 'fam-foot' }, ...foot));
+    return h('section', { class: 'card family-card' }, ...parts);
+  }
+  async function shareFamily(f) {
+    if (mode === 'demo') { famDemo(); return; }
+    const c = famCode(f.code), url = famLink(f.code);
+    const text = `Join our family on Tilly so we all see the same receipts. Make an account, then go to Settings, Family sharing, Join with a code, and type ${c}.`;
+    try {
+      if (NATIVE && Share) { await Share.share({ title: 'Join our family on Tilly', text, url, dialogTitle: 'Invite your family' }); return; }
+      if (navigator.share) { await navigator.share({ title: 'Join our family on Tilly', text, url }); return; }
+    } catch (e) { if (/cancel|abort/i.test(String((e && (e.name + ' ' + e.message)) || ''))) return; }
+    copyFamily(f);
+  }
+  async function copyFamily(f) {
+    if (mode === 'demo') { famDemo(); return; }
+    try { await navigator.clipboard.writeText(famCode(f.code)); toast('Family code copied'); }
+    catch { toast("Couldn't copy. Press and hold the code to copy it."); }
+  }
+  async function openFamilySheet(m, preset) {
+    if (mode === 'demo') { famDemo(); return; }
+    if (mode !== 'remote' || (session && session.offlineOnly) || !navigator.onLine) { toast('Connect to the internet first'); return; }
+    if (!fam) await loadFamily(true);
+    famMode = m;
+    const join = m === 'join', create = m === 'create';
+    $('fam-title').textContent = join ? 'Join a family' : create ? 'Create a family' : 'Rename your family';
+    $('fam-intro').textContent = join ? 'Ask someone in the family for the code. It’s in their Settings, under Family sharing.'
+      : create ? 'Give your family a name. Then you’ll get a code to send to everyone.' : '';
+    $('fam-intro').hidden = !join && !create;
+    $('fam-code-field').hidden = !join; $('fam-name-field').hidden = join;
+    $('fam-code').value = preset ? famCode(preset) : '';
+    $('fam-name').value = m === 'rename' && fam ? fam.name : '';
+    const own = (fam && !fam.in_family && fam.own) || { profiles: profiles.length, receipts: new Set(purchases.map((p) => p.receipt || p.date + p.store)).size };
+    const bring = join && (own.profiles > 0 || own.receipts > 0);
+    $('fam-bring-row').hidden = !bring; $('fam-bring').checked = true;
+    if (bring) $('fam-bring-label').textContent = `Add my ${[own.receipts ? plural(own.receipts, 'receipt') : null, own.profiles ? plural(own.profiles, 'profile') : null].filter(Boolean).join(' and ')} to the family`;
+    $('fam-err').textContent = '';
+    $('fam-submit').textContent = join ? 'Join family' : create ? 'Create family' : 'Save';
+    openSheet('sheet-family');
+    setTimeout(() => (join && !preset ? $('fam-code') : join ? $('fam-submit') : $('fam-name')).focus(), 60);
+  }
+  $('fam-code').addEventListener('input', (e) => {
+    const t = e.target, raw = t.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    const v = raw.length > 5 ? raw.slice(0, 5) + '-' + raw.slice(5) : raw;
+    if (v !== t.value) t.value = v;
+  });
+  $('fam-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('fam-err'), btn = $('fam-submit');
+    err.textContent = '';
+    let action, args;
+    if (famMode === 'join') {
+      const c = $('fam-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (c.length !== 10) { err.textContent = 'The family code has 10 letters and numbers.'; return; }
+      action = 'join'; args = { p_code: c, p_bring: !$('fam-bring-row').hidden && $('fam-bring').checked };
+    } else {
+      const n = $('fam-name').value.trim();
+      if (famMode === 'rename' && !n) { err.textContent = 'Give your family a name.'; return; }
+      action = famMode === 'create' ? 'create' : 'rename'; args = { p_name: n || null };
+    }
+    btn.disabled = true;
+    try {
+      const d = await db().family(action, args);
+      if (d && d.error) throw { code: d.error };
+      fam = d; famLoadedAt = Date.now(); rememberMembers(d); ls.del(FAM_KEY);
+      closeSheets();
+      if (action === 'join') { toast(`You joined ${d.name}`); await familyChanged(); setTab('home'); }
+      else { toast(action === 'create' ? 'Family made. Now send everyone the code.' : 'Family renamed'); render(); }
+    } catch (x) {
+      err.textContent = FAM_ERRORS[x && x.code] || (isNetErr(x) ? "You're offline. Connect to the internet and try again." : "That didn't work. Try again.");
+    }
+    btn.disabled = false;
+  });
+  $('wel-family').addEventListener('click', () => { $('sheet-welcome').hidden = true; openFamilySheet('join'); });
+  // a ?family= link: offer to join once signed in
+  async function pendingFamily() {
+    const c = ls.get(FAM_KEY);
+    if (!c || mode !== 'remote' || openSheetEls().length || !$('tour').hidden) return false;
+    const f = await loadFamily(true);
+    if (!f || f.error) return false;
+    ls.del(FAM_KEY);
+    if (f.in_family || openSheetEls().length || !$('tour').hidden) return false;
+    openFamilySheet('join', c);
+    return true;
+  }
+
+  // ---------- 2-STEP SIGN-IN ----------
+  // A code from an authenticator app on top of the password (Supabase MFA with TOTP). Once it's on, the database
+  // refuses the account's data until the session has done the second step, so the app asks right after the password.
+  let mfaInfo = null, mfaLoading = false, mfaMode = 'setup', mfaFactor = null, mfaAfter = null;
+  async function loadMfa(force) {
+    if (mode !== 'remote' || !sb || !session || session.offlineOnly || mfaLoading) return mfaInfo;
+    if (mfaInfo && !force) return mfaInfo;
+    mfaLoading = true;
+    try {
+      const { data, error } = await sb.auth.mfa.listFactors();
+      if (error) throw error;
+      const f = ((data && data.totp) || []).find((x) => x.status === 'verified');
+      mfaInfo = { on: !!f, factor: f || null };
+    } catch { mfaInfo = { error: true }; }
+    mfaLoading = false;
+    if (tab === 'settings' && !$('app').hidden) render();
+    return mfaInfo;
+  }
+  async function needsSecondStep() {
+    if (!sb) return false;
+    try {
+      const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      return !!data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2';
+    } catch { return false; }
+  }
+  function openMfa(m, after) {
+    mfaMode = m; mfaAfter = after || null;
+    const setup = m === 'setup';
+    $('mfa-title').textContent = setup ? 'Turn on 2-step sign-in' : 'Enter your sign-in code';
+    $('mfa-setup').hidden = !setup; $('mfa-ask').hidden = setup; $('mfa-lost').hidden = setup;
+    $('mfa-open').hidden = !(NATIVE || IS_IOS || IS_ANDROID);
+    $('mfa-submit').textContent = setup ? 'Turn on' : 'Continue';
+    $('mfa-code').value = ''; $('mfa-err').textContent = '';
+    openSheet('sheet-mfa');
+    setTimeout(() => $(setup ? 'mfa-x' : 'mfa-code').focus(), 60);
+  }
+  async function startMfaSetup() {
+    if (mode === 'demo') { toast('Create a free account to turn on 2-step sign-in'); return; }
+    if (mode !== 'remote' || !sb) return;
+    try {
+      // clear away a setup that was started and never finished
+      const { data: lf } = await sb.auth.mfa.listFactors();
+      for (const f of (lf && lf.all) || []) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+      const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Authenticator app', issuer: 'Tilly' });
+      if (error) throw error;
+      mfaFactor = data.id;
+      $('mfa-qr').src = data.totp.qr_code;
+      $('mfa-secret').textContent = data.totp.secret.replace(/(.{4})/g, '$1 ').trim();
+      $('mfa-open').href = data.totp.uri;
+      openMfa('setup');
+    } catch (e) { toast(isNetErr(e) ? "You're offline. Connect to the internet and try again." : "Couldn't start 2-step sign-in. Try again."); }
+  }
+  async function mfaOff() {
+    const f = mfaInfo && mfaInfo.factor;
+    if (!f) return;
+    const { error } = await sb.auth.mfa.unenroll({ factorId: f.id });
+    if (error) throw error;
+    try { const { data } = await sb.auth.refreshSession(); if (data && data.session) session = data.session; } catch {}
+    mfaInfo = null; await loadMfa(true);
+    toast('2-step sign-in is off');
+  }
+  $('mfa-code').addEventListener('input', (e) => {
+    const v = e.target.value.replace(/\D/g, '').slice(0, 6);
+    if (v !== e.target.value) e.target.value = v;
+    if (v.length === 6 && mfaMode === 'challenge' && !$('mfa-submit').disabled) $('mfa-form').requestSubmit();
+  });
+  $('mfa-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = $('mfa-code').value.replace(/\D/g, ''), err = $('mfa-err'), btn = $('mfa-submit');
+    if (code.length !== 6) { err.textContent = 'Type the 6-digit code from your authenticator app.'; return; }
+    btn.disabled = true; err.textContent = '';
+    try {
+      let factorId = mfaFactor;
+      if (mfaMode === 'challenge') {
+        const { data } = await sb.auth.mfa.listFactors();
+        const f = ((data && data.totp) || []).find((x) => x.status === 'verified');
+        if (!f) throw { code: 'no_factor' };
+        factorId = f.id;
+      }
+      const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+      if (error) throw error;
+      const { data: sd } = await sb.auth.getSession();
+      if (sd && sd.session) session = sd.session;
+      $('sheet-mfa').hidden = true;
+      if (mfaMode === 'setup') { mfaFactor = null; mfaInfo = null; loadMfa(true); toast('2-step sign-in is on'); }
+      const after = mfaAfter; mfaAfter = null;
+      if (after) after();
+    } catch (x) {
+      const m = String((x && (x.message || x.code)) || '');
+      err.textContent = isNetErr(x) ? "You're offline. Connect to the internet and try again."
+        : /invalid|code|expired|verif/i.test(m) ? "That code didn't work. Make sure your phone's clock is right, then try the newest code." : "Couldn't check the code. Try again.";
+      $('mfa-code').select();
+    }
+    btn.disabled = false;
+  });
+  $('mfa-x').addEventListener('click', async () => {
+    $('sheet-mfa').hidden = true;
+    if (mfaMode === 'setup') { if (mfaFactor) sb.auth.mfa.unenroll({ factorId: mfaFactor }).catch(() => {}); mfaFactor = null; return; }
+    // no code, no way in: back to the sign-in screen
+    mfaAfter = null;
+    try { await sb.auth.signOut({ scope: 'local' }); } catch {}
+    session = null; mode = null; showAuth('in');
+  });
+  $('mfa-lost').addEventListener('click', async () => {
+    $('sheet-mfa').hidden = true; mfaAfter = null;
+    const email = (session && session.user && session.user.email) || '';
+    try { await sb.auth.signOut({ scope: 'local' }); } catch {}
+    session = null; mode = null; showAuth('in');
+    // the recovery code sets a new password and turns 2-step sign-in off
+    $('email').value = email; resetMode = 'code'; drawResetMode();
+    $('reset-email').value = email; $('reset-code').value = ''; $('reset-pass').value = '';
+    openSheet('sheet-reset'); $('reset-code').focus();
+  });
+  $('mfa-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('mfa-secret').textContent.replace(/\s/g, '')); toast('Key copied'); }
+    catch { toast("Couldn't copy. Type the key in by hand."); }
+  });
+  async function signOutEverywhere() {
+    await flush();
+    if (pendingCount > 0) { toast(`${plural(pendingCount, 'change')} hasn't synced yet. Go online first, then try again.`); return; }
+    const { error } = await sb.auth.signOut({ scope: 'global' });
+    if (error && !isNetErr(error)) throw error;
+    clearLocalCopy();
+    if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
+    session = null; mode = null; drawOffline(); showAuth('in'); toast('Signed out on every device');
+  }
+
   // ---------- TILLY COACH ----------
   // Answers come from Claude through the coach function when it's switched on and the person is signed in.
   // Otherwise (the demo, offline, or before the coach is set up) they come from the guide below.
@@ -2262,11 +2578,12 @@
   };
   // [words that point to the answer, answer, screen to offer]. More specific questions come first: ties go to the earlier one.
   const COACH_GUIDE = [
+    [['family', 'families', 'share', 'sharing', 'shared', 'same data', 'same receipts', 'see my receipts', 'join', 'family code', 'other account', 'another account', 'own account', 'her phone', 'his phone', 'their phone'], 'In Settings, under Family sharing, tap Create a family and send everyone the code. They make their own Tilly account and tap Join with a code. Then you all see and add to the same profiles, receipts, budgets and goals, up to 6 people.', 'settings'],
     [['cancel', 'refund', 'unsubscribe', 'stop paying', 'end my plan'], 'To cancel Tilly Pro on the website, go to Settings > Tilly Pro > Manage subscription. If you subscribed in the App Store, cancel in iPhone Settings > your name > Subscriptions, and for Google Play, under Payments & subscriptions in the Play Store. Pro stays on until the end of the period you paid for.', 'settings'],
     [['restore', 'new phone', 'reinstall', 'lost pro', 'other device', 'switch phones', 'pro is gone', 'missing pro'], 'Pro belongs to your Tilly account, so just sign in on the new device. If you subscribed in the App Store or Google Play while signed in to a different Tilly account, open the Pro screen and tap Restore purchases.', 'pro'],
     [['delete account', 'delete my account', 'close account', 'close my account', 'remove my account', 'erase everything'], 'Settings > Account > Delete account removes your account and everything in it for good. It stops a subscription you pay for on the website, but cancel an App Store or Google Play subscription in the store first.', 'settings'],
     [['password', 'forgot', 'reset', 'recovery', 'locked out', 'sign in', 'log in', 'login', 'can t sign'], 'On the sign-in screen, tap Forgot password and use the recovery code you saved when you signed up. You can make a new recovery code or change your password in Settings > Account.', 'settings'],
-    [['invite', 'refer', 'referral', 'friend', 'free month', 'invite code', 'give a month'], 'Share your invite link from Settings. A friend who joins with it gets a month of Pro free right away, and once they\'ve added 3 receipts you get a month free too, up to 12 months. If you\'re paying, your free months wait until your plan ends.', 'invite'],
+    [['invite', 'refer', 'referral', 'friend', 'free month', 'invite code', 'invite link', 'give a month'], 'Share your invite link from Settings. A friend who joins with it gets a month of Pro free right away, and once they\'ve added 3 receipts you get a month free too, up to 12 months. If you\'re paying, your free months wait until your plan ends.', 'invite'],
     [['apple pay', 'google pay', 'credit card', 'debit card', 'card', 'payment method', 'pay', 'checkout', 'paypal'], 'On the website and the Android app from our site, checkout takes Apple Pay, Google Pay or any credit or debit card. In the iPhone app you pay through the App Store, and in the Google Play app through Google Play.', 'pro'],
     [['currency', 'euro', 'pound', 'rupee', 'yen', 'dollar', 'exchange rate', 'convert'], 'Pick your currency in Settings > Preferences. Tilly converts amounts to it using current exchange rates.', 'settings'],
     [['export', 'csv', 'json', 'backup', 'back up', 'download my data', 'pdf', 'report', 'print', 'spreadsheet', 'excel'], 'Settings > Your data lets you download everything as a spreadsheet (CSV) or a full backup (JSON). Pro adds a one-page monthly report you can save as a PDF on the website, from Insights.', 'settings'],
@@ -2274,8 +2591,9 @@
     [['tour', 'tutorial', 'walkthrough', 'getting started', 'new here', 'show me around', 'how does tilly work', 'how does this work', 'learn'], 'Take the one-minute tour for a quick look around: it shows where everything is. You can start it any time from Settings > Help & support.', 'tour'],
     [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
     [['offline', 'internet', 'sync', 'another device', 'other devices', 'phone and computer', 'computer', 'no connection'], 'Tilly works offline. Anything you add waits on your device and syncs when you\'re back online. Sign in on any device and your receipts are there.', null],
-    [['private', 'privacy', 'secure', 'security', 'safe', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy in Settings has the details.', 'settings'],
+    [['private', 'privacy', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy in Settings has the details.', 'settings'],
     [['wrong', 'misread', 'scanner', 'mistake', 'fix', 'edit', 'change a receipt', 'delete a receipt', 'delete', 'remove', 'correct', 'typo', 'duplicate'], 'Open Receipts, tap Edit, then tap a receipt to change any line, the date, the store or whose it is. You can delete a whole receipt there too. When scanning, a flat, well-lit receipt with the whole thing in the frame reads best.', 'receipts'],
+    [['2 step', 'two step', '2fa', 'two factor', 'authenticator', 'hacked', 'hack', 'security', 'secure', 'safe', 'encrypt', 'encrypted', 'stolen'], 'Turn on 2-step sign-in in Settings, then Account. Signing in will also need a 6-digit code from an authenticator app, so a stolen password isn\'t enough. Your data is encrypted on the way to our servers and while it\'s stored, and each account only sees its own data or its family\'s.', 'settings'],
     [['tab', 'everyone', 'separate', 'together', 'switch between', 'just mine', 'only mine', 'each person', 'per person'], 'The tabs under the header switch between people. Everyone shows the whole household together, and tapping a name shows only that person\'s receipts, totals, insights and budget on every screen.', null],
     [['profile', 'person', 'people', 'member', 'family', 'kid', 'partner', 'spouse', 'husband', 'wife', 'mom', 'dad', 'rename', 'pet', 'business'], 'A profile is anyone or anything you want a separate total for: you, a partner, the kids, a pet or a side business. Add, rename, recolor or delete profiles in Settings. Free accounts have up to 3, and Pro has no limit.', 'profiles'],
     [['budget', 'limit', 'allowance', 'overspend', 'over budget', 'per day', 'daily'], 'In Plan > Budgets, set a monthly budget and Tilly shows what\'s left and how much you can spend each day to stay on track. It warns you when a receipt pushes a budget past 80% or 100%. Pro adds a budget for each category and each person.', 'budgets'],
@@ -2646,6 +2964,7 @@
     const out = [
       h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Settings' })),
       proCard(),
+      familyCard(),
       inviteCard(),
       card('Profiles', 'Rename, recolor or delete a profile, or add a new one.', list, h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => openProfileSheet(null) }, icon('plus'), 'New profile')),
       card('Appearance', null, accentRow()),
@@ -2683,8 +3002,12 @@
       setRow('Email', (session && session.user && session.user.email) || '', null),
       setRow('Password', null, h('button', { class: 'btn ghost small', text: 'Change', onclick: () => openPasswordSheet(false) })),
       setRow('Recovery code', recoveryAt ? `Created ${fmtDate(recoveryAt.slice(0, 10))}. Use it to reset a forgotten password.` : 'Not set up yet.', codeBtn),
+      setRow('2-step sign-in', !mfaInfo || mfaInfo.error ? (mfaInfo ? "Couldn't check. Connect to the internet and try again." : 'Checking…')
+        : mfaInfo.on ? `On since ${fmtDay(mfaInfo.factor.created_at)}. Signing in also needs a code from your authenticator app.` : "Off. Turn it on so a stolen password isn't enough to get in.",
+        mfaInfo && !mfaInfo.error ? (mfaInfo.on ? armButton('btn ghost small', 'Turn off', 'Tap again to turn off', mfaOff) : h('button', { class: 'btn primary small', text: 'Turn on', onclick: startMfaSetup })) : null),
       setRow('Sign out', 'On this device.', h('button', { class: 'btn ghost small', text: 'Sign out', onclick: signOut })),
-      setRow('Delete account', 'Removes your account, profiles and every receipt for good.' + (paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
+      setRow('Sign out everywhere', 'On every phone and computer, this one too. Use it if you lose a device.', armButton('btn ghost small', 'Sign out all', 'Tap again', signOutEverywhere)),
+      setRow('Delete account', (fam && fam.in_family ? (fam.owner ? (fam.members.length > 1 ? 'Removes your account for good. Your family keeps its profiles and receipts, and the next person in it takes it over.' : 'Removes your account, your family, its profiles and every receipt for good.') : `Removes your account for good. ${fam.name} keeps its profiles and receipts.`) : 'Removes your account, profiles and every receipt for good.') + (paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
         ? ` It doesn't cancel your ${ent.source === 'apple' ? 'App Store' : 'Google Play'} subscription, so cancel that first in ${ent.source === 'apple' ? 'your Apple Account settings' : 'Google Play'}.` : ''), armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
         await callAccount('delete_account', { confirm: 'DELETE' }, true);
         clearLocalCopy();
@@ -2692,7 +3015,8 @@
         try { await sb.auth.signOut({ scope: 'local' }); } catch {}
         session = null; mode = null; showAuth('up'); toast('Your account was deleted');
       }))));
-    if (!imported) {
+    if (!mfaInfo && !mfaLoading) loadMfa();
+    if (!imported && !(fam && fam.in_family && !fam.owner)) {
       const input = h('input', { class: 'input', type: 'password', placeholder: 'Family passcode', 'aria-label': 'Family passcode', autocomplete: 'off' });
       const status = h('p', { class: 'status', 'aria-live': 'polite' });
       const btn = h('button', { class: 'btn primary', text: 'Import' });
@@ -3023,6 +3347,8 @@
   function maybeWelcome() {
     if (mode !== 'remote' || !loaded || profiles.length || !$('sheet-code').hidden || !$('sheet-welcome').hidden) return;
     if (ls.get('tilly-welcomed-' + userId())) return;
+    // came from a family link: offer to join the family first
+    if (ls.get(FAM_KEY) && !openSheetEls().length) { pendingFamily().then((shown) => { if (!shown) { ls.del(FAM_KEY); maybeWelcome(); } }); return; }
     welPicked = new Set(['Me']); welExtra = [];
     $('wel-budget').value = ''; $('wel-custom').value = ''; $('wel-err').textContent = '';
     drawWelcome(); openSheet('sheet-welcome');
@@ -3034,10 +3360,17 @@
       storeSynced = true;
       syncStore(false).then((r) => { if (r.found) refresh(); }).catch(() => { storeSynced = false; });
     }
+    if (ls.get(FAM_KEY) && profiles.length && !openSheetEls().length) { pendingFamily(); return; }
+    loadFamily();
     if (!profiles.length) { if (!maybeTour()) maybeWelcome(); return; }
     if (maybeTour()) return;
     if (ls.get('tilly-seen-version') !== APP_VERSION) { ls.set('tilly-seen-version', APP_VERSION); if (!openSheetEls().length) openSheet('sheet-new'); }
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || mode !== 'remote' || !loaded || $('app').hidden) return;
+    if (Date.now() - lastLoadAt < 60e3 || openSheetEls().length || !$('tour').hidden) return;
+    refresh(); loadFamily(true);
+  });
   const finishWelcome = () => { ls.set('tilly-welcomed-' + userId(), '1'); ls.set('tilly-seen-version', APP_VERSION); $('sheet-welcome').hidden = true; };
   $('wel-add').addEventListener('click', () => {
     const v = $('wel-custom').value.trim().slice(0, 40); if (!v) return;
@@ -3113,7 +3446,7 @@
   $('mode-in').addEventListener('click', () => { authMode = 'in'; drawAuthMode(); });
   $('mode-up').addEventListener('click', () => { authMode = 'up'; drawAuthMode(); });
   function showAuth(m) {
-    refInfo = null; storeSynced = false;
+    refInfo = null; storeSynced = false; fam = null; mfaInfo = null;
     const invited = !!ls.get(REF_KEY);
     if (invited && !m) m = 'up';
     if (m) authMode = m;
@@ -3124,6 +3457,7 @@
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
     loaded = false; loadError = false; month = null; filterProfile = 'all'; whoRestored = false; heroShown = null; profiles = []; purchases = []; taxes = [];
     budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; showHiddenTips = false; coachLog = []; coachOn = null;
+    fam = null; famErr = false; famLoadedAt = 0; famPromise = null; mfaInfo = null;
     setTab(mode === 'demo' ? 'home' : location.hash.slice(1) || 'home');
     refresh();
   }
@@ -3148,8 +3482,8 @@
       session = data.session; mode = 'remote'; ls.set('tilly-returning', '1');
       if (authMode === 'up' && session && session.user) ls.set('tilly-tour-' + session.user.id, 'new');
       $('password').value = '';
-      enterApp();
-      if (newCode) showCode(newCode);
+      if (await needsSecondStep()) openMfa('challenge', () => enterApp());
+      else { enterApp(); if (newCode) showCode(newCode); }
     } catch (x) {
       const code = x && x.code;
       err.textContent = code === 'email_taken' ? 'That email already has an account. Switch to Sign in.'
@@ -3203,7 +3537,7 @@
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw { code: 'server_error' };
       session = data.session; mode = 'remote'; ls.set('tilly-returning', '1');
-      enterApp(); toast('Password changed');
+      enterApp(); toast(d.mfa_off ? 'Password changed, and 2-step sign-in is off. Turn it back on in Settings.' : 'Password changed');
       if (d.recovery_code) showCode(d.recovery_code, 'Your password is changed and the old code is used up. Save this new code somewhere safe. It is shown only once.');
     } catch (x) {
       const c = x && x.code;
@@ -3285,6 +3619,10 @@
     const refCode = (q.get('ref') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (refCode.length >= 5 && refCode.length <= 12) ls.set(REF_KEY, refCode);
     if (q.has('ref')) { q.delete('ref'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+    // a family link (?family=CODE): offer to join once signed in
+    const famParam = (q.get('family') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (famParam.length === 10) ls.set(FAM_KEY, famParam);
+    if (q.has('family')) { q.delete('family'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
     // this page opened in the phone app's checkout browser: send the person back to the app
     if (!NATIVE && q.get('from') === 'app' && q.get('pro')) {
       const ok = q.get('pro') === 'success';
@@ -3318,8 +3656,10 @@
       if (/access_token=|type=recovery/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
     }
     if (session) {
-      mode = 'remote'; enterApp();
-      if (recovering || fromResetLink) { openPasswordSheet(true); toast('Signed in from your reset link'); }
+      mode = 'remote';
+      const open = () => { enterApp(); if (recovering || fromResetLink) { openPasswordSheet(true); toast('Signed in from your reset link'); } };
+      if (!session.offlineOnly && await needsSecondStep()) { showAuth('in'); openMfa('challenge', open); }
+      else open();
     }
     else if (location.hash === '#demo') { seedDemo(); mode = 'demo'; enterApp(); }
     else {

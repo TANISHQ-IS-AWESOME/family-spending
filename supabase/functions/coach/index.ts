@@ -48,7 +48,7 @@ SCREENS
 - Receipts: every receipt for the month, with search by item, store or category. Tap Edit to change or delete receipts.
 - Plan: Budgets (a monthly budget for everything with a daily allowance and pace line; Pro adds budgets for each category and each person), Goals (savings goals with a monthly plan; free accounts get 1 goal, Pro unlimited) and Subscriptions (recurring bills added on their renewal dates, weekly, monthly or yearly).
 - Insights: Ways to save (tips from their own receipts, such as fees, categories running high, subscriptions to review and cheaper stores, each with an estimated saving), totals and pace, highlights, a 12-month trend, the price tracker (Pro), by category, most-bought items, by store, by day, tax, month by month and a monthly PDF report (Pro, on the website).
-- Settings: Tilly Pro, invite friends, profiles (add, rename, recolor, delete), preferences (currency, start view, monthly reminder in the phone apps), accent colors (Pro), Help & support, What's new, take the tour, export data (JSON or CSV), recovery code, change password, sign out, delete account.
+- Settings: Tilly Pro, Family sharing, invite friends, profiles (add, rename, recolor, delete), preferences (currency, start view, monthly reminder in the phone apps), accent colors (Pro), Help & support, What's new, take the tour, export data (JSON or CSV), and Account (recovery code, change password, 2-step sign-in, sign out, sign out everywhere, delete account).
 
 ACCOUNTS
 - Sign in with email and password. A recovery code shown at sign-up resets the password without email; a new code can be made in Settings > Account.
@@ -63,6 +63,18 @@ TILLY PRO ($2.99 a month or $24.99 a year in the US)
 - Restore purchases is on the Pro screen in the phone apps. Pro belongs to the Tilly account, so it works everywhere they sign in.
 - Pro codes are redeemed on the website (Settings > Tilly Pro > Have a code?).
 
+FAMILY SHARING
+- Settings > Family sharing > Create a family, then send everyone the family code (10 letters and numbers, like ABCDE-FGHJK) or tap Invite family. Each person makes their own Tilly account, goes to Settings > Family sharing > Join with a code and types it in. A new account can also tap "Joining your family? Use a family code" on the welcome screen.
+- Everyone in the family sees and adds to the same profiles, receipts, budgets, goals and subscriptions, each on their own phone. Up to 6 people. Changes show up when the app is opened or comes back to the screen.
+- Someone joining who already has receipts can add them to the family, or keep them in their own account (they come back if they leave).
+- The person who made the family can rename it, remove people, make a new code (the old one stops working) or stop sharing (everyone else leaves and the data stays with them). Anyone else can leave at any time; what they added stays with the family. If the person who made it deletes their account, the family and its data go to the next person in it.
+- Tilly Pro belongs to each person's own account; it isn't shared by the family.
+
+KEEPING AN ACCOUNT SAFE
+- Data travels encrypted (HTTPS) and is stored encrypted on the servers. Each account can only open its own data, or its family's.
+- 2-step sign-in: Settings > Account > 2-step sign-in > Turn on. Scan the QR code with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password, Authy and others), then type the 6-digit code. After that, signing in also needs a code from the app. Lost the authenticator? On the code screen, tap "Lost your authenticator? Use your recovery code": the recovery code sets a new password and turns 2-step sign-in off.
+- Sign out everywhere (Settings > Account) signs out every phone and computer, for a lost device. Use a password that isn't used anywhere else, and keep the recovery code somewhere safe.
+
 INVITES: GIVE A MONTH, GET A MONTH
 - Settings > Give a month, get a month: share an invite link or code. A friend who joins with it gets a month of Pro free right away. When that friend has added 3 receipts, the inviter gets a month free, up to 12 months. If the inviter is paying, the month is saved for when the plan ends. New accounts can type a friend's code in Settings during their first 14 days.
 
@@ -70,7 +82,7 @@ GETTING THE APP
 - Website: tanishq-is-awesome.github.io/family-spending. Android: Settings > Get the app on the website. iPhone and iPad: in Safari, Share > Add to Home Screen (an App Store version is coming). Computers: Install in the Chrome or Edge address bar.
 
 PRIVACY
-- Each account sees only its own data. Receipt photos are read on the device and never uploaded. No ads, no tracking, no selling data. Tilly Coach sends the person's messages, and their spending summary only if they turn that on, to Anthropic to write replies.`;
+- Each account sees only its own data, or its family's. Receipt photos are read on the device and never uploaded. No ads, no tracking, no selling data. Tilly Coach sends the person's messages, and their spending summary only if they turn that on, to Anthropic to write replies.`;
 
 const ACTIONS = "add_receipt, receipts, budgets, goals, subscriptions, insights, invite, pro, profiles, settings, tour, support, get_app";
 

@@ -5,7 +5,9 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 //  - signup: creates an account that can sign in right away and returns its recovery code.
 //  - new_recovery_code: replaces the signed-in account's recovery code.
 //  - reset_password: sets a new password for someone who has their email + recovery code.
-//  - delete_account: deletes the signed-in account and all of its data.
+//  - delete_account: deletes the signed-in account and all of its data. A family it made goes to the next member.
+//  Accounts with 2-step sign-in on need the second step done before replacing the recovery code or deleting.
+//  A recovery code also turns 2-step sign-in off, for someone who lost their authenticator.
 //  - import_legacy: copies the original family tracker's data into the signed-in account, once.
 
 const cors = {
@@ -54,6 +56,18 @@ async function signedIn(req: Request) {
   return error || !data?.user ? null : data.user;
 }
 const validPassword = (p: string) => p.length >= 8 && p.length <= 72;
+// the access token's claims (getUser has already checked the token, so reading them is safe)
+function claims(req: Request): { aal?: string } {
+  try {
+    const part = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").split(".")[1] || "";
+    const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4)));
+  } catch { return {}; }
+}
+// with 2-step sign-in on, a session that has only done the password step can't do this
+const mfaOk = (req: Request, user: { factors?: { status: string }[] }) =>
+  !(user.factors || []).some((f) => f.status === "verified") || claims(req).aal === "aal2";
+
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -81,6 +95,7 @@ Deno.serve(async (req) => {
     if (body.action === "new_recovery_code") {
       const user = await signedIn(req);
       if (!user) return json({ error: "not_signed_in" }, 401);
+      if (!mfaOk(req, user)) return json({ error: "mfa_required" }, 403);
       return json({ ok: true, recovery_code: await issueCode(user.id) });
     }
 
@@ -105,14 +120,22 @@ Deno.serve(async (req) => {
       }
       const upd = await admin.auth.admin.updateUserById(uid, { password });
       if (upd.error) { console.error("reset failed", upd.error.message); return json({ error: "server_error" }, 500); }
+      // the recovery code also stands in for a lost authenticator: 2-step sign-in goes off
+      let mfa_off = false;
+      const lf = await admin.auth.admin.mfa.listFactors({ userId: uid });
+      for (const f of lf.data?.factors || []) {
+        const d = await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: uid });
+        if (d.error) console.error("factor delete failed", d.error.message); else if (f.status === "verified") mfa_off = true;
+      }
       // each code works once: hand back a fresh one
-      return json({ ok: true, recovery_code: await issueCode(uid) });
+      return json({ ok: true, recovery_code: await issueCode(uid), mfa_off });
     }
 
     if (body.action === "delete_account") {
       const user = await signedIn(req);
       if (!user) return json({ error: "not_signed_in" }, 401);
       if (body.confirm !== "DELETE") return json({ error: "bad_request" }, 400);
+      if (!mfaOk(req, user)) return json({ error: "mfa_required" }, 403);
       // stop a card subscription first so nobody is billed for a deleted account
       // (App Store and Google Play subscriptions can only be canceled by the customer)
       const stripeKey = Deno.env.get("STRIPE_SECRET_KEY") || "";
@@ -123,6 +146,9 @@ Deno.serve(async (req) => {
         });
         if (!res.ok && res.status !== 404) { console.error("stripe cancel failed", res.status); return json({ error: "server_error" }, 500); }
       }
+      // a family this account made stays with its other members
+      const handoff = await admin.rpc("sp_family_handoff", { p_uid: user.id });
+      if (handoff.error) { console.error("family handoff failed", handoff.error.message); return json({ error: "server_error" }, 500); }
       const del = await admin.auth.admin.deleteUser(user.id);
       if (del.error) { console.error("delete failed", del.error.message); return json({ error: "server_error" }, 500); }
       return json({ ok: true });

@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const www = new URL('../www/', import.meta.url);
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www, { recursive: true });
-for (const f of ['index.html', 'app.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html']) {
+for (const f of ['index.html', 'boot.js', 'app.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html']) {
   cpSync(new URL(f, root), new URL(f, www));
 }
 cpSync(new URL('vendor/', root), new URL('vendor/', www), { recursive: true });
@@ -14,5 +14,8 @@ cpSync(new URL('vendor/', root), new URL('vendor/', www), { recursive: true });
 // Billing). iPhone builds always use the App Store, whatever this says. Set it with TILLY_CHANNEL=play.
 const channel = process.env.TILLY_CHANNEL === 'play' ? 'play' : 'direct';
 const page = new URL('index.html', www);
-writeFileSync(page, readFileSync(page, 'utf8').replace('<!--tilly-channel-->', `<script>window.TILLY_CHANNEL = ${JSON.stringify(channel)};</script>`));
+// The website's content security policy stays on the web: Capacitor adds its own script to the page in the phone app.
+writeFileSync(page, readFileSync(page, 'utf8')
+  .replace(/<!--csp-->[\s\S]*?<!--\/csp-->\n?/, '')
+  .replace('<!--tilly-channel-->', `<script>window.TILLY_CHANNEL = ${JSON.stringify(channel)};</script>`));
 console.log(`Built www/ (${channel})`);
