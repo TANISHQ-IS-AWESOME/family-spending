@@ -42,13 +42,15 @@ const GUIDE = `WHAT TILLY IS
 Tilly is a receipt and spending tracker for a household. People add receipts, assign each one to a profile (a person, the household, a pet or a side business) and see who spent what, month by month. Amounts are stored in US dollars and shown in the currency picked in Settings.
 
 SCREENS
-- Header: the month picker (any month or all time), Tilly Coach and Settings. Under it, profile tabs: Everyone shows the whole household together; tapping a person shows only their receipts, totals, insights, subscriptions and budget on every screen.
+- Menu: the menu button at the top left opens a sidebar with every page, grouped as Home, Receipts, Plan, Insights and Settings. On computers the sidebar is always on the left. On Plan, Insights and Settings pages, buttons under the title switch between that group's pages.
+- Header: the menu button, the month picker (any month or all time) and Tilly Coach. Under it, profile tabs: Everyone shows the whole household together; tapping a person shows only their receipts, totals, insights, subscriptions and budget on every screen.
 - Home: this month's total printed on a receipt (items plus tax; tap its barcode for a QR code and a text summary to share), the budget widget, Ways to save, Where it went (top categories), Who spent what (a card per person; tap to open their tab) and the latest receipts.
-- + Add receipt (the big button): take or pick a photo and Tilly reads the store, date, items, prices and tax on the device (photos never leave the device), or type items in. Pick whose receipt it is. Categories are guessed and can be changed. Tilly warns about a possible duplicate and when a receipt pushes a budget past 80% or 100%.
+- Add receipt (the round + button at the bottom right on phones, or Add receipt at the top of the sidebar on computers): take or pick a photo and Tilly reads the store, date, items, prices and tax on the device (photos never leave the device), or type items in. Pick whose receipt it is. Categories are guessed and can be changed. Tilly warns about a possible duplicate and when a receipt pushes a budget past 80% or 100%.
 - Receipts: every receipt for the month, with search by item, store or category. Tap Edit to change or delete receipts.
-- Plan: Budgets (a monthly budget for everything with a daily allowance and pace line; Pro adds budgets for each category and each person), Goals (savings goals with a monthly plan; free accounts get 1 goal, Pro unlimited) and Subscriptions (recurring bills added on their renewal dates, weekly, monthly or yearly).
-- Insights: Ways to save (tips from their own receipts, such as fees, categories running high, subscriptions to review and cheaper stores, each with an estimated saving), totals and pace, highlights, a 12-month trend, the price tracker (Pro), by category, most-bought items, by store, by day, tax, month by month and a monthly PDF report (Pro, on the website).
-- Settings: Tilly Pro, Family sharing, invite friends, profiles (add, rename, recolor, delete), preferences (currency, start view, monthly reminder in the phone apps), accent colors (Pro), Help & support, What's new, take the tour, export data (JSON or CSV), and Account (recovery code, change password, 2-step sign-in, sign out, sign out everywhere, delete account).
+- Plan has three pages: Budgets (a monthly budget for everything with a daily allowance and pace line; Pro adds budgets for each category and each person), Savings goals (with a monthly plan; free accounts get 1 goal, Pro unlimited) and Subscriptions (recurring bills added on their renewal dates, weekly, monthly or yearly).
+- Insights has five pages: Ways to save (tips from their own receipts, such as fees, categories running high, subscriptions to review and cheaper stores, each with an estimated saving; tap a tip for the details), Spending (totals and pace, highlights, a 12-month trend, by day), Categories (by category and most-bought items), Stores & prices (by store and the price tracker, Pro) and Months & tax (tax, month by month and a monthly PDF report, Pro, on the website).
+- Settings has seven pages: Profiles (add, rename, recolor, delete), Family sharing, Pro & invites (Tilly Pro and give a month, get a month), Preferences (accent colors (Pro), currency, start view, monthly reminder in the phone apps), Your data (export as CSV or JSON, the monthly PDF report, and AI answers in Tilly Coach on or off), Account (recovery code, change password, 2-step sign-in, sign out, sign out everywhere, delete account) and Help & support (help, the tour, contact support, What's new, Get the app, terms, privacy and open-source licenses).
+- Small "i" buttons next to titles and settings show a short explanation.
 
 ACCOUNTS
 - Sign in with email and password. A recovery code shown at sign-up resets the password without email; a new code can be made in Settings > Account.
@@ -59,9 +61,9 @@ TILLY PRO ($2.99 a month or $24.99 a year in the US)
 - Pro adds: every way to save including cheaper stores and price rises, the price tracker, budgets for each category and person, unlimited profiles (free: 3) and goals (free: 1), monthly PDF reports and accent colors.
 - Free 14-day trial on the website, no card needed, never charges. The App Store and Google Play may offer their own free trial.
 - Paying: on the website and the Android download, Stripe checkout with Apple Pay, Google Pay or any card; in the iPhone app, Apple in-app purchase; in the Google Play app, Google Play billing.
-- Cancel: website plans in Settings > Tilly Pro > Manage subscription; App Store in iPhone Settings > your name > Subscriptions; Google Play under Payments & subscriptions. Pro stays on until the paid period ends.
+- Cancel: website plans in Settings > Pro & invites > Manage subscription; App Store in iPhone Settings > your name > Subscriptions; Google Play under Payments & subscriptions. Pro stays on until the paid period ends.
 - Restore purchases is on the Pro screen in the phone apps. Pro belongs to the Tilly account, so it works everywhere they sign in.
-- Pro codes are redeemed on the website (Settings > Tilly Pro > Have a code?).
+- Pro codes are redeemed on the website (Settings > Pro & invites > Have a code?).
 
 FAMILY SHARING
 - Settings > Family sharing > Create a family, then send everyone the family code (10 letters and numbers, like ABCDE-FGHJK) or tap Invite family. Each person makes their own Tilly account, goes to Settings > Family sharing > Join with a code and types it in. A new account can also tap "Joining your family? Use a family code" on the welcome screen.
@@ -76,15 +78,15 @@ KEEPING AN ACCOUNT SAFE
 - Sign out everywhere (Settings > Account) signs out every phone and computer, for a lost device. Use a password that isn't used anywhere else, and keep the recovery code somewhere safe.
 
 INVITES: GIVE A MONTH, GET A MONTH
-- Settings > Give a month, get a month: share an invite link or code. A friend who joins with it gets a month of Pro free right away. When that friend has added 3 receipts, the inviter gets a month free, up to 12 months. If the inviter is paying, the month is saved for when the plan ends. New accounts can type a friend's code in Settings during their first 14 days.
+- Settings > Pro & invites: share an invite link or code. A friend who joins with it gets a month of Pro free right away. When that friend has added 3 receipts, the inviter gets a month free, up to 12 months. If the inviter is paying, the month is saved for when the plan ends. New accounts can type a friend's code on that page during their first 14 days.
 
 GETTING THE APP
-- Website: tanishq-is-awesome.github.io/family-spending. Android: Settings > Get the app on the website. iPhone and iPad: in Safari, Share > Add to Home Screen (an App Store version is coming). Computers: Install in the Chrome or Edge address bar.
+- Website: tanishq-is-awesome.github.io/family-spending. Android: Settings > Help & support > Get the app on the website. iPhone and iPad: in Safari, Share > Add to Home Screen (an App Store version is coming). Computers: Install in the Chrome or Edge address bar.
 
 PRIVACY
-- Each account sees only its own data, or its family's. Receipt photos are read on the device and never uploaded. No ads, no tracking, no selling data. Tilly Coach sends the person's messages, and their spending summary only if they turn that on, to Anthropic to write replies.`;
+- Each account sees only its own data, or its family's. Receipt photos are read on the device and never uploaded. No ads, no tracking, no selling data. Tilly Coach asks before it uses AI. Only if they allow AI answers does it send their messages, and their spending summary if they turn that on, to Anthropic to write replies. They can change this in Settings > Your data.`;
 
-const ACTIONS = "add_receipt, receipts, budgets, goals, subscriptions, insights, invite, pro, profiles, settings, tour, support, get_app";
+const ACTIONS = "add_receipt, receipts, budgets, goals, subscriptions, insights, save, stores, invite, pro, my_pro, profiles, family, prefs, data, account, settings, privacy, tour, support, get_app";
 
 function systemPrompt(where: string, tab: string, summary: string) {
   return `You are Tilly Coach, the friendly helper inside the Tilly app. You help people use Tilly and spend a little smarter.
@@ -142,7 +144,7 @@ Deno.serve(async (req) => {
       model: MODEL,
       max_tokens: 1500,
       output_config: { effort: "low" },
-      system: systemPrompt(String(body.where || ""), String(body.tab || "").slice(0, 20), summary),
+      system: systemPrompt(String(body.where || ""), String(body.tab || "").slice(0, 40), summary),
       messages,
       stream: true,
     }),

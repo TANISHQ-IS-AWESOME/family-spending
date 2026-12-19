@@ -1,3 +1,10 @@
+## Tilly 2.7
+
+- **A menu for everything.** Tap the menu button at the top left to get to any page. Plan, Insights and Settings now have a page for each part, so nothing is buried at the bottom of a long screen. On a computer, the menu is a sidebar.
+- **Shorter pages.** Explanations sit behind the small i buttons, ways to save open when you tap them, and a long list of receipts folds up.
+- **You choose about AI.** Tilly Coach asks before it uses AI. Without your OK it answers from the built-in guide and sends nothing. Change it any time in Settings, then Your data.
+- **A quick intro** for anyone opening Tilly for the first time, and an open-source licenses page in Help.
+
 ## Tilly 2.6.1
 
 - **A much better scanner.** Scanning now finds the receipt in your photo, even on a busy counter, straightens curled and crumpled receipts, and reads the store, date, items, tax and total far more reliably. It's faster too.

@@ -6,7 +6,7 @@ const root = new URL('../', import.meta.url);
 const www = new URL('../www/', import.meta.url);
 rmSync(www, { recursive: true, force: true });
 mkdirSync(www, { recursive: true });
-for (const f of ['index.html', 'boot.js', 'app.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html']) {
+for (const f of ['index.html', 'boot.js', 'app.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html', 'licenses.html']) {
   cpSync(new URL(f, root), new URL(f, www));
 }
 cpSync(new URL('vendor/', root), new URL('vendor/', www), { recursive: true });

@@ -1,0 +1,30 @@
+name: Keep the database awake
+
+# Supabase pauses projects on its free plan after about a week with little database use.
+# This asks Tilly's database for the time a few times, twice a day, so that never happens.
+# (GitHub turns scheduled workflows off after 60 days without any commits, and emails first.
+# If that happens, open Actions > Keep the database awake and click Enable workflow.)
+
+on:
+  schedule:
+    - cron: '23 6,18 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the database for the time
+        env:
+          # The publishable key is already public in app.js; it can only do what signed-out visitors can.
+          URL: https://uvbadnjcisuzgypzqyub.supabase.co/rest/v1/rpc/sp_ping
+          KEY: sb_publishable_Lq6n-ZvzHKyYWGkEHp2EFw_jW2hU4HE
+        run: |
+          for i in 1 2 3; do
+            curl -fsS --retry 4 --retry-delay 15 --retry-all-errors "$URL" -H "apikey: $KEY"
+            echo
+            sleep 20
+          done

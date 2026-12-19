@@ -19,8 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
-<script src="boot.js?v=202611291820"></script>
-<link rel="stylesheet" href="app.css?v=202611291820">
+<script src="boot.js?v=202612181500"></script>
+<link rel="stylesheet" href="app.css?v=202612181500">
 </head>
 <body>
 
@@ -75,7 +75,8 @@
 
     <section class="auth-more" aria-labelledby="plans-title">
       <h2 id="plans-title">Free to use. Pro when you want more.</h2>
-      <div class="plans">
+      <button class="btn ghost plans-open" type="button" id="plans-open"><span data-ic="star"></span>Compare Free and Pro</button>
+      <div class="plans" id="plans">
         <article class="plan">
           <h3>Free</h3>
           <p class="plan-price"><span class="mono">$0</span> <small>forever</small></p>
@@ -103,10 +104,95 @@
         </article>
       </div>
       <footer class="auth-foot">
-        <nav aria-label="About Tilly"><button type="button" class="linkish web-only" id="auth-getapp">Get the app</button><a href="terms.html" data-doc="terms">Terms</a><a href="privacy.html" data-doc="privacy">Privacy</a><button type="button" class="linkish" data-open="sheet-help">Help</button></nav>
+        <nav aria-label="About Tilly"><button type="button" class="linkish web-only" id="auth-getapp">Get the app</button><a href="terms.html" data-doc="terms">Terms</a><a href="privacy.html" data-doc="privacy">Privacy</a><a href="licenses.html" data-doc="licenses">Licenses</a><button type="button" class="linkish" data-open="sheet-help">Help</button></nav>
         <span>© 2026 Tilly</span>
       </footer>
     </section>
+  </div>
+</section>
+
+<!-- ============ INTRO (the first time Tilly opens) ============ -->
+<section class="intro" id="intro" hidden role="dialog" aria-modal="true" aria-labelledby="intro-label">
+  <div class="intro-card">
+    <div class="intro-top">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></div>
+      <h2 class="sr-only" id="intro-label">Welcome to Tilly</h2>
+      <button class="text-btn intro-skip" id="intro-skip" type="button">Skip</button>
+    </div>
+    <div class="intro-track" id="intro-track">
+      <article class="intro-slide" aria-roledescription="slide" aria-label="1 of 4">
+        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
+          <div class="intro-receipt">
+            <div class="mr-top"><span>GREEN GROCER</span><span>12/18</span></div>
+            <div class="mr-row"><span>Bananas</span><span>1.29</span></div>
+            <div class="mr-row"><span>Oat milk</span><span>4.49</span></div>
+            <div class="mr-row"><span>Eggs, dozen</span><span>3.99</span></div>
+            <div class="mr-row muted"><span>Tax</span><span>0.62</span></div>
+            <div class="mr-rule"></div>
+            <div class="mr-row total"><span>Total</span><span>10.39</span></div>
+            <span class="intro-stamp"><span data-ic="check"></span>Read on your phone</span>
+          </div>
+        </div>
+        <h3>Snap a receipt. Tilly reads it.</h3>
+        <p>The store, items, prices and tax fill themselves in. Photos are read on your phone and never uploaded.</p>
+      </article>
+      <article class="intro-slide" aria-roledescription="slide" aria-label="2 of 4">
+        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
+          <div class="intro-receipt">
+            <div class="mr-top"><span>TILLY</span><span>THIS MONTH</span></div>
+            <div class="mr-row"><span><i style="background:var(--p-pink)"></i>Maya</span><span>$412.80</span></div>
+            <div class="mr-row"><span><i style="background:var(--p-blue)"></i>Jordan</span><span>$268.15</span></div>
+            <div class="mr-row"><span><i style="background:var(--p-green)"></i>Household</span><span>$731.40</span></div>
+            <div class="mr-rule"></div>
+            <div class="mr-row total"><span>Total</span><span>$1,412.35</span></div>
+            <div class="barcode"></div>
+          </div>
+        </div>
+        <h3>See who spent what.</h3>
+        <p>Give everyone a profile: you, a partner, the kids, the house. Each receipt goes to one of them, and the totals keep themselves.</p>
+      </article>
+      <article class="intro-slide" aria-roledescription="slide" aria-label="3 of 4">
+        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
+          <div class="intro-receipt">
+            <div class="mr-top"><span>WAYS TO SAVE</span><span>A MONTH</span></div>
+            <div class="mr-row"><span><i style="background:var(--c-dining)"></i>Coffee out</span><span class="save">$18</span></div>
+            <div class="mr-row"><span><i style="background:var(--c-groceries)"></i>Same milk, cheaper store</span><span class="save">$7</span></div>
+            <div class="mr-row"><span><i style="background:var(--c-bills)"></i>Unused streaming plan</span><span class="save">$11</span></div>
+            <div class="mr-rule"></div>
+            <div class="mr-row total"><span>Could save</span><span class="save">$36</span></div>
+          </div>
+        </div>
+        <h3>Spend less without guessing.</h3>
+        <p>Budgets, savings goals and tips built from your own receipts, each showing what the change could save.</p>
+      </article>
+      <article class="intro-slide" aria-roledescription="slide" aria-label="4 of 4">
+        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
+          <div class="intro-receipt">
+            <div class="mr-top"><span>TILLY FREE</span><span>FOREVER</span></div>
+            <div class="mr-row"><span>Receipt scanning</span><span>0.00</span></div>
+            <div class="mr-row"><span>Profiles and insights</span><span>0.00</span></div>
+            <div class="mr-row"><span>Tips to save</span><span>0.00</span></div>
+            <div class="mr-rule"></div>
+            <div class="mr-row total"><span>Total</span><span>$0.00</span></div>
+            <div class="barcode"></div>
+          </div>
+        </div>
+        <h3>Free to start. Yours to keep.</h3>
+        <p>Your receipts are private to your account, and you can download or delete them any time. Pro is there if you want more.</p>
+      </article>
+    </div>
+    <div class="intro-foot">
+      <div class="intro-dots" id="intro-dots">
+        <button type="button" aria-label="Slide 1"></button><button type="button" aria-label="Slide 2"></button><button type="button" aria-label="Slide 3"></button><button type="button" aria-label="Slide 4"></button>
+      </div>
+      <button class="btn primary" type="button" id="intro-next">Next</button>
+      <div class="intro-cta" id="intro-cta" hidden>
+        <button class="btn primary" type="button" id="intro-up">Create a free account</button>
+        <button class="btn ghost" type="button" id="intro-in">I already have an account</button>
+        <button class="text-btn" type="button" id="intro-demo">Try the demo first</button>
+      </div>
+      <button class="btn primary" type="button" id="intro-done" hidden>Done</button>
+    </div>
   </div>
 </section>
 
@@ -124,11 +210,11 @@
 <!-- ============ APP ============ -->
 <div class="app" id="app" hidden>
   <header class="top">
+    <button class="icon-btn menu-btn" id="open-menu" type="button" aria-label="Menu" aria-controls="side" aria-expanded="false"><span data-ic="menu"></span></button>
     <div class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span><button class="pro-chip pro-badge" id="pro-badge" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button></div>
     <div class="top-right">
       <label class="pill-select" for="month"><select id="month" aria-label="Month"></select></label>
       <button class="icon-btn coach-btn" id="open-coach" type="button" aria-label="Ask Tilly Coach" title="Ask Tilly Coach"><span data-ic="coach"></span></button>
-      <button class="icon-btn" id="open-settings" type="button" aria-label="Settings"><span data-ic="gear"></span></button>
     </div>
     <div class="who-tabs" id="who-tabs" role="tablist" aria-label="Whose spending to show" hidden></div>
   </header>
@@ -139,15 +225,42 @@
   </div>
   <main id="view" class="view"></main>
 
-  <nav class="tabs" aria-label="Sections">
-    <div class="nav-brand only-wide"><span class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></span><button class="pro-chip pro-badge" id="pro-badge-side" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button></div>
-    <button data-tab="home"><span data-ic="home"></span><span>Home</span></button>
-    <button data-tab="receipts"><span data-ic="receipt"></span><span>Receipts</span></button>
-    <button class="fab" id="open-add" aria-label="Add a receipt"><span data-ic="plus"></span><span class="fab-label">Add receipt</span></button>
-    <button data-tab="plan" aria-label="Plan: budgets, goals and subscriptions"><span data-ic="target"></span><span>Plan</span></button>
-    <button data-tab="insights"><span data-ic="insights"></span><span>Insights</span></button>
-    <button data-tab="settings" class="only-wide"><span data-ic="gear"></span><span>Settings</span></button>
+  <div class="side-scrim" id="side-scrim" hidden></div>
+  <nav class="side" id="side" aria-label="Sections">
+    <div class="side-head"><span class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></span><button class="pro-chip pro-badge" id="pro-badge-side" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button><button class="x side-close" id="side-close" type="button" aria-label="Close menu">×</button></div>
+    <button class="btn primary side-add" id="open-add-side" type="button"><span data-ic="plus"></span>Add receipt</button>
+    <div class="side-scroll">
+      <div class="side-group">
+        <button type="button" data-nav="home"><span data-ic="home"></span><span>Home</span></button>
+        <button type="button" data-nav="receipts"><span data-ic="receipt"></span><span>Receipts</span></button>
+      </div>
+      <p class="side-label" id="side-plan">Plan</p>
+      <div class="side-group" role="group" aria-labelledby="side-plan">
+        <button type="button" data-nav="budgets"><span data-ic="target"></span><span>Budgets</span></button>
+        <button type="button" data-nav="goals"><span data-ic="flag"></span><span>Savings goals</span></button>
+        <button type="button" data-nav="subs"><span data-ic="repeat"></span><span>Subscriptions</span></button>
+      </div>
+      <p class="side-label" id="side-ins">Insights</p>
+      <div class="side-group" role="group" aria-labelledby="side-ins">
+        <button type="button" data-nav="save"><span data-ic="piggy"></span><span>Ways to save</span></button>
+        <button type="button" data-nav="spending"><span data-ic="insights"></span><span>Spending</span></button>
+        <button type="button" data-nav="categories"><span data-ic="tag"></span><span>Categories</span></button>
+        <button type="button" data-nav="stores"><span data-ic="store"></span><span>Stores &amp; prices</span></button>
+        <button type="button" data-nav="months"><span data-ic="calendar"></span><span>Months &amp; tax</span></button>
+      </div>
+      <p class="side-label" id="side-set">Settings</p>
+      <div class="side-group" role="group" aria-labelledby="side-set">
+        <button type="button" data-nav="profiles"><span data-ic="profiles"></span><span>Profiles</span></button>
+        <button type="button" data-nav="family"><span data-ic="family"></span><span>Family sharing</span></button>
+        <button type="button" data-nav="pro"><span data-ic="star"></span><span>Pro &amp; invites</span></button>
+        <button type="button" data-nav="prefs"><span data-ic="palette"></span><span>Preferences</span></button>
+        <button type="button" data-nav="data"><span data-ic="download"></span><span>Your data</span></button>
+        <button type="button" data-nav="account"><span data-ic="lock"></span><span>Account</span></button>
+        <button type="button" data-nav="help"><span data-ic="help"></span><span>Help &amp; support</span></button>
+      </div>
+    </div>
   </nav>
+  <button class="fab" id="open-add" type="button" aria-label="Add a receipt"><span data-ic="plus"></span></button>
 </div>
 
 <!-- ============ ADD RECEIPT ============ -->
@@ -385,8 +498,9 @@
     <div class="sheet-head"><h2 id="help-title">Help</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <button class="coach-ask" type="button" id="help-coach"><span class="coach-mark sm" data-ic="coach"></span><span><b>Ask Tilly Coach</b><small>Get an answer to any question about Tilly, or ideas for spending less.</small></span></button>
     <div class="faq">
+      <details><summary>Where is everything?</summary><p>Tap the menu button at the top left to see every page: Home and Receipts, then the parts of Plan, Insights and Settings, each on its own page. On a computer they're in the sidebar. Inside Plan, Insights and Settings, the buttons under the title switch between their pages.</p></details>
       <details><summary>How do I add a receipt?</summary><p>Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the items and prices for you. Check each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
-      <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly, and with your OK, gives tips based on your spending. Tap the chat button at the top of the screen. It uses AI from Anthropic: your questions, and a summary of your totals only if you turn that on, are sent to write each reply. Chats aren't saved in Tilly. When the AI isn't available, answers come from the built-in Tilly guide.</p></details>
+      <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly and gives ideas to spend less. Tap the chat button at the top of the screen. The first time, it asks whether it may answer with AI from Anthropic. If you allow it, your questions, and a summary of your totals only if you turn that on, are sent to Anthropic to write each reply. If you don't, it answers from the built-in Tilly guide and nothing is sent. Change this any time in Settings, under Your data. Chats aren't saved in Tilly.</p></details>
       <details><summary>How do I share Tilly with my family?</summary><p>In Settings, under Family sharing, tap Create a family. You get a family code to send to everyone else. They make their own Tilly account, go to Settings, tap Join with a code and type it in. Then you all see and add to the same profiles, receipts, budgets, goals and subscriptions, each from your own phone. A family can have up to 6 people. The person who made it can remove people or make a new code.</p></details>
       <details><summary>How do I keep my account safe?</summary><p>Use a password you don't use anywhere else, keep your recovery code somewhere safe, and turn on 2-step sign-in in Settings, then Account. With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough. Everything you store travels encrypted and is kept encrypted on our servers.</p></details>
       <details><summary>Are my receipt photos uploaded?</summary><p>No. Tilly reads receipts on your device. The photo never leaves it. Only the items you choose to add are saved to your account.</p></details>
@@ -397,17 +511,17 @@
       <details><summary>How do subscriptions work?</summary><p>Add a subscription in Plan, then Subscriptions, with its price and how often it renews. Tilly adds each charge to Receipts on its date and shows what's coming up.</p></details>
       <details><summary>What comes with Tilly Pro?</summary><p>The cheaper-store finder, price-rise alerts and price tracker, budgets for every category and person, unlimited profiles and goals, monthly PDF reports and Pro colors. You can try it free for 14 days without a card.</p></details>
       <details><summary>How can I pay for Pro?</summary><p>On the website, and in the Android app from our site, you can pay with Apple Pay, Google Pay or any credit or debit card through Stripe's secure checkout. In the iPhone and iPad app, you subscribe through the App Store, and in the Android app from Google Play, through Google Play. Pro works on every device you sign in to, wherever you bought it.</p></details>
-      <details><summary>How do I cancel Pro?</summary><p>If you pay on the website, go to Settings, then Tilly Pro, then Manage subscription, and cancel any time. If you subscribed in the App Store, cancel in your iPhone's Settings: tap your name, then Subscriptions. If you subscribed in Google Play, cancel in Google Play under Payments &amp; subscriptions. You keep Pro until the end of the period you paid for. Tilly's own free trial ends by itself and never charges you.</p></details>
+      <details><summary>How do I cancel Pro?</summary><p>If you pay on the website, go to Settings, then Pro &amp; invites, then Manage subscription, and cancel any time. If you subscribed in the App Store, cancel in your iPhone's Settings: tap your name, then Subscriptions. If you subscribed in Google Play, cancel in Google Play under Payments &amp; subscriptions. You keep Pro until the end of the period you paid for. Tilly's own free trial ends by itself and never charges you.</p></details>
       <details><summary>I got a new phone. How do I get Pro back?</summary><p>Just sign in. Pro belongs to your Tilly account, so it's on every device you sign in to. If you subscribed in the App Store or Google Play with a different Tilly account, open Tilly Pro and tap Restore purchases to move the subscription to the account you're using now.</p></details>
-      <details><summary>How do invites work?</summary><p>In Settings, share your invite link or code. A friend who joins with it gets a month of Pro free right away. Once they've added 3 receipts of their own, you get a month free too, up to 12 months. If you already pay for Pro, your free months are saved and start if your plan ends. New accounts can also type a friend's code in Settings during their first two weeks.</p></details>
+      <details><summary>How do invites work?</summary><p>In Settings, under Pro &amp; invites, share your invite link or code. A friend who joins with it gets a month of Pro free right away. Once they've added 3 receipts of their own, you get a month free too, up to 12 months. If you already pay for Pro, your free months are saved and start if your plan ends. New accounts can also type a friend's code there during their first two weeks.</p></details>
       <details><summary>Does Tilly work offline?</summary><p>Yes. Your data is kept on your device too, so you can look at it and add receipts without a connection. Changes sync when you're back online.</p></details>
       <details><summary>How do I get my data out?</summary><p>In Settings, under Your data, you can download every receipt as a spreadsheet file or a full backup of your account.</p></details>
       <details><summary>I forgot my password</summary><p>On the sign-in screen, tap Forgot your password? to get a reset link by email, or use the recovery code you saved when you made your account.</p></details>
       <details><summary>How do I delete my account?</summary><p>Settings, then Account, then Delete account. It removes your account and everything in it for good, and stops a subscription you pay for on the website. An App Store or Google Play subscription has to be canceled in the store, so cancel it there first.</p></details>
-      <details><summary>Is there an app?</summary><p>Yes. On Android, download it from Settings, then Get the app. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, install it from the address bar in Chrome or Edge. Your account works on all of them.</p></details>
+      <details><summary>Is there an app?</summary><p>Yes. On Android, download it from Settings, then Help &amp; support, then Get the app. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, install it from the address bar in Chrome or Edge. Your account works on all of them.</p></details>
     </div>
     <div class="help-actions"><button class="btn ghost" type="button" id="help-tour"><span data-ic="map"></span>Take the tour</button><button class="btn primary" type="button" id="help-contact"><span data-ic="mail"></span>Contact support</button></div>
-    <p class="fine"><a href="terms.html" data-doc="terms">Terms of Service</a> · <a href="privacy.html" data-doc="privacy">Privacy Policy</a></p>
+    <p class="fine"><a href="terms.html" data-doc="terms">Terms of Service</a> · <a href="privacy.html" data-doc="privacy">Privacy Policy</a> · <a href="licenses.html" data-doc="licenses">Licenses</a></p>
   </div>
 </div>
 
@@ -435,6 +549,14 @@
 </div>
 
 <!-- ============ TERMS / PRIVACY VIEWER ============ -->
+<div class="sheet-bg" id="sheet-plans" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="plans-sheet-title"><div class="sheet-head"><h2 id="plans-sheet-title">Free and Pro</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div id="plans-body"></div></div></div>
+<div class="sheet-bg" id="sheet-detail" hidden>
+  <div class="sheet detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+    <div class="sheet-head"><h2 id="detail-title"></h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="detail-body" id="detail-body"></div>
+  </div>
+</div>
+
 <div class="sheet-bg" id="sheet-doc" hidden>
   <div class="sheet doc-sheet" role="dialog" aria-modal="true" aria-labelledby="doc-title">
     <div class="sheet-head"><h2 id="doc-title">Terms of Service</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
@@ -445,14 +567,12 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.6.1</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.7</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="camera"></span><div><strong>A much better scanner</strong><span>Scanning now finds the receipt in your photo, straightens curled and crumpled receipts, and reads the store, date, items, tax and total far more reliably.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="family"></span><div><strong>Family sharing</strong><span>Share one set of profiles and receipts with your family, each on your own account. Create a family in Settings and send everyone the code.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="shield"></span><div><strong>2-step sign-in</strong><span>Turn it on in Settings, then Account, and signing in also asks for a code from your authenticator app.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="coach"></span><div><strong>Meet Tilly Coach</strong><span>Tap the chat button at the top to ask anything about Tilly. Turn on your spending summary and it suggests ways to save that fit you.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="map"></span><div><strong>A quick tour</strong><span>New accounts get a one-minute tour of the app. Take it any time from Help.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="profiles"></span><div><strong>A tab for each person</strong><span>Tap a name at the top to see only their receipts, totals, insights and budget on every screen. Everyone still shows all of you together.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="menu"></span><div><strong>A menu for everything</strong><span>Tap the menu button at the top left to get to any page. Plan, Insights and Settings now have a page for each part, so nothing is buried at the bottom of a long screen.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="info"></span><div><strong>Shorter pages</strong><span>Explanations sit behind the small i buttons, ways to save open when you tap them, and a long list of receipts folds up.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="shield"></span><div><strong>You choose about AI</strong><span>Tilly Coach now asks before it uses AI. Without your OK it answers from the built-in guide and sends nothing. Change it any time in Settings, then Your data.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="camera"></span><div><strong>A much better scanner</strong><span>Scanning finds the receipt in your photo, straightens curled and crumpled receipts, and reads the store, date, items, tax and total far more reliably.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
@@ -502,6 +622,18 @@
     <div class="sheet-head">
       <div class="coach-head"><span class="coach-mark" data-ic="coach"></span><div><h2 id="coach-title">Tilly Coach</h2><p class="note" id="coach-sub">Ask about Tilly or your money</p></div></div>
       <div class="coach-head-actions"><button class="x coach-new" type="button" id="coach-new" aria-label="New chat" title="New chat" hidden><span data-ic="edit"></span></button><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    </div>
+    <div class="coach-consent" id="coach-consent" hidden>
+      <h3>Answer with AI?</h3>
+      <p>Tilly Coach can write its answers with Claude, an AI made by Anthropic.</p>
+      <ul class="consent-list">
+        <li><span data-ic="send"></span><span><b>What's sent:</b> the questions you type here, plus your spending totals only if you turn that on. Never photos or single receipts.</span></li>
+        <li><span data-ic="shield"></span><span><b>Who gets it:</b> Anthropic, to write each reply. It doesn't train its AI on it.</span></li>
+        <li><span data-ic="lock"></span><span><b>Nothing is sent</b> unless you allow it. Without AI, answers come from the Tilly guide on your device.</span></li>
+      </ul>
+      <button class="btn primary" type="button" id="coach-allow">Allow AI answers</button>
+      <button class="btn ghost" type="button" id="coach-deny">No thanks, use the guide</button>
+      <p class="fine">You can change this in Settings any time. <a href="privacy.html" data-doc="privacy">Privacy Policy</a></p>
     </div>
     <div class="coach-log" id="coach-log" role="log" aria-live="polite" aria-label="Conversation with Tilly Coach"></div>
     <div class="coach-chips" id="coach-chips" role="group" aria-label="Suggested questions"></div>
@@ -599,10 +731,10 @@
 </div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202611291820"></script>
-<script src="vendor/qrcode.js?v=202611291820"></script>
-<script src="vendor/supabase.js?v=202611291820"></script>
-<script src="scan.js?v=202611291820"></script>
-<script src="app.js?v=202611291820"></script>
+<script src="vendor/capacitor.js?v=202612181500"></script>
+<script src="vendor/qrcode.js?v=202612181500"></script>
+<script src="vendor/supabase.js?v=202612181500"></script>
+<script src="scan.js?v=202612181500"></script>
+<script src="app.js?v=202612181500"></script>
 </body>
 </html>

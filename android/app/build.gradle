@@ -8,8 +8,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // 2.6 -> 206. CI raises the code per build with TILLY_VERSION_CODE.
-        versionCode((System.getenv("TILLY_VERSION_CODE") ?: "207") as int)
-        versionName "2.6.1"
+        versionCode((System.getenv("TILLY_VERSION_CODE") ?: "208") as int)
+        versionName "2.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

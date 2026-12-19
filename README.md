@@ -1,14 +1,15 @@
 # Tilly
 
-Keep every receipt, see who spent what, and find ways to save. Scan a receipt, pick a profile, and Tilly keeps totals by month, category, store and day, with tax kept separate. Budgets, savings goals and subscriptions live in the Plan tab, and Insights shows ways to save worked out from your own receipts.
+Keep every receipt, see who spent what, and find ways to save. Scan a receipt, pick a profile, and Tilly keeps totals by month, category, store and day, with tax kept separate. Budgets, savings goals and subscriptions live under Plan, and Insights shows ways to save worked out from your own receipts. Every page is in the menu: a drawer from the button at the top left on phones, and a sidebar on wide screens.
 
 - **Web app:** served by GitHub Pages straight from this folder (`index.html`, `app.css`, `app.js`, `scan.js`, `vendor/`).
 - **Phone app:** the same files, packaged with [Capacitor](https://capacitorjs.com) in `android/` and `ios/`.
 - **Data:** Supabase. Tables `sp_profiles`, `sp_purchases`, `sp_taxes`, `sp_subscriptions`, `sp_budgets` and `sp_goals` are protected by row-level security, so each account only reads and writes its own rows. The `account` edge function handles sign-up, recovery codes and account deletion. Edge function sources are in `supabase/functions/`.
-- **Legal:** `terms.html` and `privacy.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money.
+- **Legal:** `terms.html`, `privacy.html` (with account deletion steps at `#delete-account`) and `licenses.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money. `licenses.html` is generated from `node_modules` by `npm run licenses`: run it after changing a library.
+- **Keeping the free database awake:** a free Supabase project pauses after about a week without activity. `.github/workflows/keepalive.yml` calls `sp_ping()` twice a day so it never does. GitHub turns scheduled workflows off in a repository with no commits for 60 days (it emails first): push anything, or run the workflow by hand from the Actions tab, to keep it going.
 - **Offline:** each device keeps a copy of the account's data, and changes made offline sync when the connection is back.
 - **Demo:** add `#demo` to the address.
-- **Help:** Tilly Coach answers questions in the app, and new accounts get a short tour (see below).
+- **Help:** a short intro the first time Tilly opens, Tilly Coach for questions, and a tour for new accounts (see below).
 - **Apps:** the Android app is built and published by GitHub Actions (`.github/workflows/android.yml`) and the iPhone app is checked and sent to TestFlight by `ios.yml`. `store/README.md` covers publishing on GitHub, Google Play and the App Store, and `store/` holds the listing text and screenshots.
 
 ## Build the phone app
@@ -110,6 +111,8 @@ Each call prints a new code like `TILLY-ABCD-EFGH-JKMN`. Only a hash of it is st
 - **Tilly Coach** (the chat button in the header, and in Help) answers questions about using Tilly. With the person's OK ("Use my spending summary", off by default), it also sees a summary of their totals that the app builds on the device, and gives tips that fit their numbers. Chats live only in the app's memory.
 - Replies come from Claude through the `coach` edge function, which keeps the API key on the server, checks the signed-in user and streams the reply back. Free accounts can send 30 messages a day and Pro accounts 100 (`sp_coach_usage`, counted by `sp_coach_tick`). Its instructions, including everything the coach knows about Tilly, are in `supabase/functions/coach/index.ts`: update them when features change.
 - Until the key is set, and in the demo or offline, the coach answers from a built-in guide in `app.js` (`COACH_GUIDE`), so it always works.
+- **AI only with permission.** The first time someone opens the coach, it asks whether it may answer with AI (App Store guideline 5.1.2(i)). Without a yes it uses the built-in guide and sends nothing. The answer is kept on the device per account, and can be changed in Settings > Your data.
+- **The intro** (four slides, before sign-in) shows the first time Tilly opens on a device, and from Help on the sign-in screen.
 - **The tour** runs once for a new account, right after the welcome screen, and any time from Help or Settings.
 
 ### Turn on the AI coach

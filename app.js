@@ -8,7 +8,7 @@
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
   const COACH_FN = SUPABASE_URL + '/functions/v1/coach';
-  const APP_VERSION = '2.6.1';
+  const APP_VERSION = '2.7';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
@@ -94,6 +94,9 @@
     shield: '<path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z"/>',
     spark: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M18 6l-2.5 2.5M8.5 15.5L6 18"/>',
     chev: '<path d="M9 6l6 6-6 6"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
   };
   function icon(name) {
@@ -211,7 +214,7 @@
   // ---------- state ----------
   let sb = null, session = null, mode = null; // mode: 'remote' | 'demo'
   let profiles = [], purchases = [], taxes = [], subscriptions = [], budgets = [], goals = [], ent = null, loaded = false, loadError = false, imported = true, recoveryAt = null;
-  let payments = null, demoPro = true, planSeg = 'budgets', editingSlip = null, showHiddenTips = false;
+  let payments = null, demoPro = true, planSeg = 'budgets', insSeg = 'save', setSeg = 'profiles', editingSlip = null, showHiddenTips = false;
   let offline = false, syncing = false, pendingCount = 0;
   let tab = 'home', month = null, filterProfile = 'all', whoRestored = false, query = '', editing = false, storeSort = 'high', heroShown = null;
   const openCats = new Set();
@@ -611,6 +614,53 @@
   function card(title, note, ...body) {
     return h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { text: title }), note && h('p', { class: 'note', text: note }))), ...body);
   }
+  // ---------- small "i" popups: the explanation is a tap away instead of taking up the page ----------
+  let popEl = null, popFor = null;
+  function closePop() {
+    if (popEl) { popEl.remove(); popEl = null; }
+    if (popFor) { popFor.setAttribute('aria-expanded', 'false'); popFor = null; }
+  }
+  function placePop() {
+    if (!popEl || !popFor) return;
+    const r = popFor.getBoundingClientRect();
+    // the button scrolled away or left the page: the popup goes with it
+    if (!popFor.isConnected || r.bottom < 0 || r.top > window.innerHeight || !r.width) { closePop(); return; }
+    const w = Math.min(300, window.innerWidth - 24);
+    const left = Math.min(Math.max(12, r.left + r.width / 2 - w / 2), window.innerWidth - w - 12);
+    popEl.style.width = w + 'px'; popEl.style.left = left + 'px';
+    const ph = popEl.offsetHeight, below = r.bottom + 8;
+    const up = below + ph > window.innerHeight - 12 && r.top - 8 - ph > 12;
+    popEl.style.top = (up ? r.top - 8 - ph : below) + 'px';
+    popEl.style.setProperty('--arrow', Math.round(r.left + r.width / 2 - left) + 'px');
+    popEl.classList.toggle('above', up);
+  }
+  function infoBtn(text, label) {
+    const b = h('button', { type: 'button', class: 'info-btn', 'aria-label': label || 'More about this', 'aria-expanded': 'false' }, icon('info'));
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (popFor === b) { closePop(); return; }
+      closePop();
+      popFor = b; b.setAttribute('aria-expanded', 'true');
+      popEl = h('div', { class: 'pop', role: 'status' }, typeof text === 'function' ? text() : text);
+      document.body.append(popEl);
+      placePop();
+    });
+    return b;
+  }
+  document.addEventListener('click', (e) => { if (popEl && !popEl.contains(e.target)) closePop(); });
+  window.addEventListener('scroll', placePop, { passive: true, capture: true });
+  window.addEventListener('resize', placePop);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popEl) { e.stopImmediatePropagation(); const b = popFor; closePop(); if (b) b.focus(); } }, true);
+  // a card whose explanation sits behind an "i" next to its title
+  function cardI(title, info, ...body) {
+    return h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { class: 'with-info' }, title, info ? infoBtn(info, `About ${title}`) : null))), ...body);
+  }
+  // a bottom sheet for details (a tip's explanation and what to do about it)
+  function openDetail(title, ...nodes) {
+    $('detail-title').textContent = title;
+    $('detail-body').replaceChildren(...nodes.flat().filter(Boolean));
+    openSheet('sheet-detail');
+  }
   function rmButton(onConfirm) {
     const b = h('button', { class: 'rm', text: 'Remove' });
     b.addEventListener('click', async () => {
@@ -639,15 +689,21 @@
     for (const t of ts) get(t).taxes.push(t);
     return [...m.values()].sort((a, b) => b.date.localeCompare(a.date) || a.store.localeCompare(b.store));
   }
-  function slipEl(s, { compact = false, edit = false } = {}) {
+  // On the Receipts tab, receipts start folded to one line; tap one to see its items.
+  const openSlips = new Set();
+  const slipKey = (s) => `${s.date}|${s.store}|${s.profile_id}`;
+  function slipEl(s, { compact = false, edit = false, fold = false } = {}) {
     const p = profileById(s.profile_id) || { name: '?', color: 'blue' };
     const it = sum(s.items, 'price'), tt = sum(s.taxes, 'tax'), c = colorVar(p.color);
-    const slip = h('article', { class: 'slip' + (compact ? ' compact' : '') },
-      h('div', { class: 'slip-head' },
-        avatar(s.store || '?', c),
-        h('span', { class: 'slip-store', text: s.store || 'No store' }),
-        h('span', { class: 'slip-total', text: money(r2(it + tt)) }),
-        h('span', { class: 'slip-meta' }, h('span', { class: 'who', c }, dot(c), p.name), h('span', { text: fmtLong(s.date) + (compact ? ' · ' + plural(s.items.length, 'item') : '') }))));
+    const key = slipKey(s), open = !fold || openSlips.has(key);
+    const headKids = [avatar(s.store || '?', c),
+      h('span', { class: 'slip-store', text: s.store || 'No store' }),
+      h('span', { class: 'slip-total', text: money(r2(it + tt)) }),
+      h('span', { class: 'slip-meta' }, h('span', { class: 'who', c }, dot(c), p.name), h('span', { text: fmtLong(s.date) + (compact || fold ? ' · ' + plural(s.items.length, 'item') : '') }))];
+    const head = fold
+      ? h('button', { type: 'button', class: 'slip-head', 'aria-expanded': String(open) }, ...headKids, h('span', { class: 'slip-chev', 'aria-hidden': 'true' }, icon('chev')))
+      : h('div', { class: 'slip-head' }, ...headKids);
+    const slip = h('article', { class: 'slip' + (compact ? ' compact' : '') + (fold ? ' fold' : '') + (fold && !open ? ' shut' : '') }, head);
     if (compact) return slip;
     const lines = h('div', { class: 'slip-lines' });
     for (const x of s.items.slice().sort((a, b) => String(a.item).localeCompare(String(b.item)))) {
@@ -666,6 +722,15 @@
         armButton('danger-link', 'Delete receipt', 'Tap again to delete it', async () => { await db().deleteReceipt(s); toast('Receipt deleted'); await refresh(); })));
     }
     slip.append(lines);
+    if (fold) {
+      lines.hidden = !open;
+      head.addEventListener('click', () => {
+        const opening = lines.hidden;
+        lines.hidden = !opening; slip.classList.toggle('shut', !opening);
+        head.setAttribute('aria-expanded', String(opening));
+        if (opening) openSlips.add(key); else openSlips.delete(key);
+      });
+    }
     return slip;
   }
   function animateNumber(el, to) {
@@ -691,7 +756,7 @@
         h('button', { class: 'x small', 'aria-label': 'Hide recap', text: '×', onclick: () => { ls.set('tilly-recap-seen', key + ':' + (userId() || mode)); el.remove(); } })),
       h('p', { class: 'recap-num', text: money(total) }),
       h('p', { class: 'note', text: parts.slice(0, 3).map((x) => `${x.p.name} ${money(x.t)}`).join(' · ') + (parts.length > 3 ? ' · …' : '') }),
-      h('button', { class: 'btn ghost small', style: { marginTop: '10px' }, text: `See ${MONTHS[last.getMonth()]}`, onclick: () => { month = key; setTab('insights'); } }));
+      h('button', { class: 'btn ghost small', style: { marginTop: '10px' }, text: `See ${MONTHS[last.getMonth()]}`, onclick: () => { month = key; setTab('spending'); } }));
     return el;
   }
 
@@ -744,7 +809,7 @@
         h('span', { class: 'w-sub', text: who ? (isPro() ? `See what ${who.name} can spend each day.` : 'A budget for each person comes with Pro.') : 'See what you can spend each day.' })));
     }
     const tips = visibleTips(), total = tips.reduce((t, x) => t + (x.save || 0), 0), top = tips.find((x) => x.save >= 1) || tips[0];
-    ws.push(h('button', { class: 'widget w-save', onclick: () => setTab('insights') },
+    ws.push(h('button', { class: 'widget w-save', onclick: () => setTab('save') },
       h('span', { class: 'w-label' }, icon('piggy'), 'Ways to save'),
       total >= 1 ? h('span', { class: 'w-value' }, '~' + moneyWhole(total), h('small', { text: ' a month' })) : h('span', { class: 'w-value small', text: top ? plural(tips.length, 'tip') : 'No tips yet' }),
       h('span', { class: 'w-sub clamp', text: top ? top.title : 'Add a few receipts and Tilly starts looking.' })));
@@ -755,7 +820,7 @@
     const rows = CATS.map((c) => ({ c, t: sum(ps.filter((p) => catInfo(p.category).name === c.name), 'price') })).filter((x) => x.t > 0).sort((a, b) => b.t - a.t);
     if (!rows.length || total <= 0) return null;
     const top = rows.slice(0, 4), rest = rows.slice(4).reduce((t, x) => t + x.t, 0), max = top[0].t;
-    return h('button', { class: 'card where', onclick: () => setTab('insights') },
+    return h('button', { class: 'card where', onclick: () => setTab('categories') },
       h('span', { class: 'where-head' }, h('b', { text: 'Where it went' }), h('span', { class: 'note', text: 'Before tax' })),
       ...top.map((x) => h('span', { class: 'where-row', c: x.c.c },
         h('span', { class: 'cat-icon sm' }, icon(x.c.icon)),
@@ -780,7 +845,7 @@
         h('h2', { text: 'Start with a profile' }),
         h('p', { text: 'A profile is anyone or anything you want a separate total for: you, a partner, the household, a side business.' }),
         h('button', { class: 'btn primary', text: 'Create your first profile', onclick: () => openProfileSheet(null) }),
-        mode === 'remote' && !imported && h('button', { class: 'link', text: 'Used the Family Spending app before? Bring your data over', onclick: () => setTab('settings') })));
+        mode === 'remote' && !imported && h('button', { class: 'link', text: 'Used the Family Spending app before? Bring your data over', onclick: () => setTab('data') })));
       return out;
     }
     const ps = purchases.filter((p) => inMonth(p.date)), ts = taxes.filter((t) => inMonth(t.date));
@@ -839,7 +904,8 @@
     }).filter(Boolean);
     const who = scopeId() && allData().profiles.find((p) => p.id === scopeId());
     if (!list.length) box.append(h('div', { class: 'card empty', text: query ? 'No items match that search.' : who ? `No receipts for ${who.name} in ${fmtMonth(month)}. Tap + to add one.` : `No receipts in ${fmtMonth(month)}. Tap + to add one.` }));
-    for (const s of list) box.append(slipEl(s, { edit: editing }));
+    const fold = !editing && !query && list.length > 2;
+    for (const s of list) box.append(slipEl(s, { edit: editing, fold }));
     return box;
   }
   function viewReceipts() {
@@ -859,7 +925,9 @@
   function viewInsights() {
     const ps = purchases.filter((p) => inMonth(p.date)), ts = taxes.filter((t) => inMonth(t.date));
     const who = scopeId() && profileById(scopeId());
-    if (!purchases.length) return [h('div', { class: 'card empty', text: who ? `${who.name}'s insights show up here once ${who.name} has a receipt.` : 'Insights show up here once you add a receipt.' })];
+    const INS_TITLE = { save: 'Ways to save', spending: 'Spending', categories: 'Categories', stores: 'Stores & prices', months: 'Months & tax' };
+    const insHead = h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: INS_TITLE[insSeg] }), h('span', { class: 'note', text: (who ? who.name + ' · ' : '') + fmtMonth(month) }));
+    if (!purchases.length) return [insHead, subNav('insights'), h('div', { class: 'card empty', text: who ? `${who.name}'s insights show up here once ${who.name} has a receipt.` : 'Insights show up here once you add a receipt.' })];
     const all = sum(ps, 'price');
     const totalOf = (key) => r2(sum(purchases.filter((p) => p.date.slice(0, 7) === key), 'price') + sum(taxes.filter((t) => t.date.slice(0, 7) === key), 'tax'));
     const prevKey = month === 'all' ? null : iso(new Date(+month.slice(0, 4), +month.slice(5, 7) - 2, 1)).slice(0, 7);
@@ -922,7 +990,7 @@
       for (let i = 0; i < 12; i++) { const k = `${y}-${String(m).padStart(2, '0')}`; if (k < have[0]) break; keys.unshift(k); if (--m === 0) { m = 12; y--; } } }
     const tvals = keys.map((k) => ({ k, v: totalOf(k) })), tmax = Math.max(1, ...tvals.map((x) => x.v));
     const done = tvals.filter((x) => x.k !== thisKey), avg = done.length ? done.reduce((t, x) => t + x.v, 0) / done.length : 0;
-    const trend = card('Monthly trend', avg ? `With tax. Average ${money(avg)} a month${keys.includes(thisKey) ? ', not counting this month' : ''}. Tap a month to open it.` : 'With tax. Tap a month to open it.',
+    const trend = cardI('Monthly trend', avg ? `With tax. Average ${money(avg)} a month${keys.includes(thisKey) ? ', not counting this month' : ''}. Tap a month to open it.` : 'With tax. Tap a month to open it.',
       h('div', { class: 'trend', style: { gridTemplateColumns: `repeat(${tvals.length}, minmax(0, 1fr))` } },
         avg ? h('i', { class: 'trend-avg', style: { bottom: `calc(26px + ${(avg / tmax) * 130}px)` }, title: 'Average' }) : null,
         tvals.map((x) => h('button', { class: 'tbar', disabled: !x.v, 'aria-current': String(month === x.k), 'aria-label': `${fmtMonth(x.k)}: ${money(x.v)}`, onclick: () => { month = month === x.k ? 'all' : x.k; render(); window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }); } },
@@ -935,7 +1003,7 @@
     const im = new Map();
     for (const p of ps) { if (isSubCharge(p) || p.price <= 0) continue; const k = norm(p.item); if (!k || /^(bag|bag charge|lunch|tax)$/.test(k)) continue; const o = im.get(k) || { name: itemName(p.item), n: 0, total: 0, stores: new Set() }; o.n += qty(p.item); o.total += p.price; o.stores.add(p.store); im.set(k, o); }
     const top = [...im.values()].filter((o) => o.n > 1).sort((a, b) => b.n - a.n || b.total - a.total).slice(0, 8);
-    const buys = top.length ? card('What you buy most', 'Items bought more than once, before tax.', h('div', { class: 'buys' }, top.map((o) => h('div', { class: 'buy' },
+    const buys = top.length ? cardI('What you buy most', 'Items bought more than once, before tax.', h('div', { class: 'buys' }, top.map((o) => h('div', { class: 'buy' },
       h('span', { class: 'buy-n', text: '×' + o.n }), h('span', { class: 'buy-name' }, o.name, h('small', { text: `${[...o.stores].slice(0, 2).join(', ')} · about ${money(o.total / o.n)} each` })), h('span', { class: 'buy-amt', text: money(o.total) }))))) : null;
 
     // categories
@@ -982,11 +1050,12 @@
     const group = (keyFn) => { const m = new Map(); for (const p of ps) { const k = keyFn(p); const o = m.get(k) || { k, by: {}, total: 0 }; o.by[p.profile_id] = (o.by[p.profile_id] || 0) + p.price; o.total += p.price; m.set(k, o); } return [...m.values()].map((o) => ({ ...o, total: r2(o.total) })); };
     const cmp = { high: (a, b) => b.total - a.total, low: (a, b) => a.total - b.total, az: (a, b) => a.k.localeCompare(b.k) }[storeSort];
     const srows = group((p) => p.store || 'No store').sort(cmp), smax = Math.max(1, ...srows.map((r) => r.total));
-    const stores = h('div', { class: 'stores' }, srows.map((r) => h('div', { class: 'store' },
+    const stores = h('div', { class: 'stores' }, (storesAll ? srows : srows.slice(0, 8)).map((r) => h('div', { class: 'store' },
       avatar(r.k, 'var(--accent)'), h('span', { class: 'store-name', text: r.k }), h('span', { class: 'store-amt', text: money(r.total) }),
       h('div', { class: 'track' }, profiles.filter((p) => r.by[p.id] > 0).map((p) => h('i', { c: colorVar(p.color), style: { width: (r.by[p.id] / smax) * 100 + '%' }, title: `${p.name} ${money(r2(r.by[p.id]))}` }))))));
     const sortSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Sort stores' }, [['high', 'Most'], ['low', 'Least'], ['az', 'A–Z']].map(([k, label]) => h('button', { 'aria-pressed': String(storeSort === k), text: label, onclick: () => { storeSort = k; render(); } })));
-    const storeCard = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'By store' }), h('p', { class: 'note', text: splitNote })), sortSeg), srows.length ? stores : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend());
+    const storeCard = h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('div', null, h('h2', { class: 'with-info' }, 'By store', infoBtn(splitNote, 'About By store'))), sortSeg), srows.length ? stores : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }),
+      srows.length > 8 ? h('button', { class: 'link more-link', text: storesAll ? 'Show fewer' : `Show all ${srows.length} stores`, onclick: () => { storesAll = !storesAll; render(); } }) : null, legend());
 
     const drows = group((p) => p.date).sort((a, b) => a.k.localeCompare(b.k)), dmax = Math.max(1, ...drows.map((r) => r.total));
     const days = h('div', { class: 'days' }, drows.map((r) => h('div', { class: 'day', title: `${fmtDate(r.k)}: ${money(r.total)}` },
@@ -994,23 +1063,17 @@
       h('div', { class: 'day-col' }, profiles.filter((p) => r.by[p.id] > 0).map((p) => h('i', { c: colorVar(p.color), style: { height: Math.max(2, (r.by[p.id] / dmax) * 110) + 'px' } }))),
       h('span', { class: 'day-lbl', text: fmtDate(r.k) }))));
 
-    return [
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s insights` : 'Insights' }), h('span', { class: 'note', text: fmtMonth(month) })),
-      savingsCard(),
-      overview,
-      highlights,
-      trend,
-      priceTrackerCard(),
-      card('By category', `Before tax${prevPs.length ? `, with the change from ${prevName}` : ''}. Tap a category to see what's in it.`, cats),
-      buys,
-      storeCard,
-      card('By day', splitNote, drows.length ? days : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend()),
-      card('Tax', 'Sales tax from receipts, kept separate from item totals.', stats),
-      card('Month by month', 'With tax. Tap a month to view it.', months),
-      h('section', { class: 'card report-card' },
-        h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Monthly report' }), h('p', { class: 'note', text: NATIVE ? 'Open Tilly on the web to save a report as a PDF.' : `A one-page summary of ${fmtMonth(month === 'all' ? thisMonth() : month)} to save as a PDF or print.` })), isPro() ? null : proChip()),
-        h('button', { class: 'btn ghost', disabled: NATIVE, onclick: printReport }, icon('download'), 'Save as PDF')),
-    ];
+    const parts = {
+      save: () => [savingsCard()],
+      spending: () => [overview, highlights, trend, cardI('By day', splitNote, drows.length ? days : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend())],
+      categories: () => [cardI('By category', `Before tax${prevPs.length ? `, with the change from ${prevName}` : ''}. Tap a category to see what's in it.`, cats), buys],
+      stores: () => [storeCard, priceTrackerCard()],
+      months: () => [cardI('Tax', 'Sales tax from receipts, kept separate from item totals.', stats), cardI('Month by month', 'With tax. Tap a month to view it.', months), reportCard],
+    };
+    const reportCard = h('section', { class: 'card report-card' },
+        h('div', { class: 'card-head' }, h('div', null, h('h2', { class: 'with-info' }, 'Monthly report', infoBtn(NATIVE ? 'Open Tilly on the web to save a report as a PDF.' : `A one-page summary of ${fmtMonth(month === 'all' ? thisMonth() : month)} to save as a PDF or print.`, 'About the monthly report'))), isPro() ? null : proChip()),
+        h('button', { class: 'btn ghost', disabled: NATIVE, onclick: printReport }, icon('download'), 'Save as PDF'));
+    return [insHead, subNav('insights'), ...(parts[insSeg] || parts.save)()];
   }
 
   // ---------- SUBSCRIPTIONS ----------
@@ -1660,7 +1723,7 @@
         h('span', { class: 'hl-ic', c: 'var(--good)' }, icon('piggy')),
         h('div', null, h('strong', { text: `Put your savings toward ${open.name}` }),
           h('p', { class: 'note', text: `Tilly found about ${moneyWhole(extra)} a month you could save. ${how}` }),
-          h('button', { class: 'link', text: 'See ways to save', onclick: () => setTab('insights') }))));
+          h('button', { class: 'link', text: 'See ways to save', onclick: () => setTab('save') }))));
     }
     if (!isPro() && goals.length >= FREE_GOALS) out.push(h('p', { class: 'fine', text: 'Free accounts have 1 goal. Pro has no limit.' }));
     return out;
@@ -1910,19 +1973,26 @@
 
     return tips.sort((a, b) => (b.save || 0) - (a.save || 0));
   }
+  let tipsAll = false, storesAll = false;
   // tips the user can see: not hidden, and Pro tips only with Pro
   const visibleTips = () => { const hid = hiddenTips(), pro = isPro(); return savingsTips().filter((t) => !hid.has(t.id) && (pro || !t.pro)); };
-  function tipEl(t, locked) {
-    return h('li', { class: 'tip' + (locked ? ' locked' : ''), c: t.c },
-      h('span', { class: 'hl-ic' }, icon(t.icon)),
-      h('div', { class: 'tip-main' },
-        h('div', { class: 'tip-top' }, h('strong', { text: t.title }), t.save >= 1 ? h('span', { class: 'tip-save', text: `~${moneyWhole(t.save)}/mo` }) : null),
-        h('p', { text: t.body }),
-        t.list ? h('ul', { class: 'tip-list' }, t.list.map((x) => h('li', { text: x }))) : null,
-        t.foot ? h('p', { class: 'tip-foot', text: t.foot }) : null,
-        locked ? null : h('div', { class: 'tip-actions' },
-          t.action ? h('button', { class: 'link', text: t.action[0], onclick: t.action[1] }) : null,
-          h('button', { class: 'link muted', text: 'Hide', 'aria-label': `Hide the tip "${t.title}"`, onclick: () => hideTip(t.id) }))));
+  function tipEl(t) {
+    return h('li', { class: 'tip tip-one', c: t.c },
+      h('button', { type: 'button', class: 'tip-row', 'aria-haspopup': 'dialog', onclick: () => openTip(t) },
+        h('span', { class: 'hl-ic' }, icon(t.icon)),
+        h('span', { class: 'tip-title', text: t.title }),
+        t.save >= 1 ? h('span', { class: 'tip-save', text: `~${moneyWhole(t.save)}/mo` }) : null,
+        h('span', { class: 'tip-chev', 'aria-hidden': 'true' }, icon('chev'))));
+  }
+  function openTip(t) {
+    openDetail(t.title,
+      t.save >= 1 ? h('p', { class: 'detail-save' }, 'Could save about ', h('b', { class: 'mono', text: moneyWhole(t.save) }), ' a month') : null,
+      h('p', { class: 'detail-text', text: t.body }),
+      t.list ? h('ul', { class: 'tip-list' }, t.list.map((x) => h('li', { text: x }))) : null,
+      t.foot ? h('p', { class: 'tip-foot', text: t.foot }) : null,
+      h('div', { class: 'detail-actions' },
+        t.action ? h('button', { class: 'btn primary', text: t.action[0], onclick: () => { closeSheets(); t.action[1](); } }) : null,
+        h('button', { class: 'btn ghost', text: 'Hide this tip', 'aria-label': `Hide the tip "${t.title}"`, onclick: () => { closeSheets(); hideTip(t.id); } })));
   }
   function savingsCard() {
     const all = savingsTips(), hid = hiddenTips(), pro = isPro();
@@ -1932,10 +2002,14 @@
     const total = shown.reduce((t, x) => t + (x.save || 0), 0), lockedTotal = locked.reduce((t, x) => t + (x.save || 0), 0);
     const el = h('section', { class: 'card save-card' },
       h('div', { class: 'save-hero' },
-        h('span', { class: 'save-kicker' }, icon('piggy'), 'Ways to save'),
         total >= 1 ? h('p', { class: 'save-num' }, 'About ', h('b', { class: 'mono', text: moneyWhole(total) }), ' a month') : h('p', { class: 'save-num small', text: shown.length ? 'Habits worth a look' : 'Nothing to cut right now' }),
-        h('p', { class: 'note', text: total >= 1 ? `That's about ${moneyWhole(total * 12)} a year, based on your receipts from the last 3 months. Estimates, not promises.` : shown.length ? 'Based on your receipts from the last 3 months.' : 'Tilly checks your last 3 months of receipts for fees, pricey stores and categories running high. Keep adding receipts and tips will show up here.' })));
-    if (shown.length) el.append(h('ul', { class: 'tips' }, shown.map((t) => tipEl(t))));
+        total >= 1 || shown.length
+          ? h('p', { class: 'note with-info' }, total >= 1 ? `About ${moneyWhole(total * 12)} a year. Tap a tip to see how.` : 'Tap a tip to see how.', infoBtn('Based on your receipts from the last 3 months. Savings are estimates, not promises.', 'How savings are worked out'))
+          : h('p', { class: 'note', text: 'Tilly checks your last 3 months of receipts for fees, pricey stores and categories running high. Keep adding receipts and tips will show up here.' })));
+    if (shown.length) {
+      el.append(h('ul', { class: 'tips' }, (tipsAll ? shown : shown.slice(0, 3)).map((t) => tipEl(t))));
+      if (shown.length > 3) el.append(h('button', { class: 'link more-link', text: tipsAll ? 'Show fewer' : `Show ${plural(shown.length - 3, 'more way')}`, onclick: () => { tipsAll = !tipsAll; render(); } }));
+    }
     if (locked.length) el.append(h('div', { class: 'tip-lock' },
       h('span', { class: 'lock-ic' }, icon('lock')),
       h('div', null, h('strong', { text: `Pro found ${plural(locked.length, 'more way')} to save` }), h('span', { text: lockedTotal >= 1 ? `About ${moneyWhole(lockedTotal)} a month more, from things like cheaper stores for what you buy often.` : 'Like price rises on things you buy often.' })),
@@ -1965,7 +2039,7 @@
     const items = priceItems();
     if (!items.length) return null;
     const pro = isPro();
-    const head = h('div', { class: 'card-head' }, h('div', null, h('h2', { text: 'Price tracker' }), h('p', { class: 'note', text: `${plural(items.length, 'item')} you've bought more than once in the last year. Prices are per item, or per pound when the receipt shows a weight.` })), pro ? null : proChip());
+    const head = h('div', { class: 'card-head' }, h('div', null, h('h2', { class: 'with-info' }, 'Price tracker', infoBtn(`${plural(items.length, 'item')} you've bought more than once in the last year. Prices are per item, or per pound when the receipt shows a weight.`, 'About the price tracker'))), pro ? null : proChip());
     if (!pro) return h('section', { class: 'card' }, head,
       h('div', { class: 'price-list locked', 'aria-hidden': 'true' }, items.slice(0, 3).map((o) => priceRow(o, false))),
       h('div', { class: 'lock-over' }, h('p', { text: 'See every price you paid, where each item is cheapest, and what went up.' }), h('button', { class: 'btn primary small', onclick: () => openPaywall('prices') }, icon('lock'), 'Unlock the price tracker')));
@@ -1983,7 +2057,7 @@
   }
   function openPriceList() {
     if (!requirePro('prices')) return;
-    priceAll = true; setTab('insights');
+    priceAll = true; setTab('stores');
     requestAnimationFrame(() => { const c = $('price-card'); if (c) c.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
   }
   function openItem(o) {
@@ -2038,10 +2112,9 @@
 
   // ---------- PLAN (budgets, goals, subscriptions) ----------
   function viewPlan() {
-    const seg = h('div', { class: 'seg wide three plan-seg', role: 'tablist', 'aria-label': 'Plan' },
-      [['budgets', 'Budgets'], ['goals', 'Goals'], ['subs', 'Subscriptions']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(planSeg === k), text: t, onclick: () => { planSeg = k; render(); } })));
     const shared = planSeg === 'goals' && scopeId() ? h('p', { class: 'note shared-note' }, icon('profiles'), 'Savings goals are shared by everyone, so they look the same on every tab.') : null;
-    return [h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Plan' })), seg, shared, ...(planSeg === 'goals' ? viewGoals() : planSeg === 'subs' ? viewSubs() : viewBudgets())];
+    const [head, ...rest] = planSeg === 'goals' ? viewGoals() : planSeg === 'subs' ? viewSubs() : viewBudgets();
+    return [head, subNav('plan'), shared, ...rest];
   }
 
   // ---------- SETTINGS ----------
@@ -2055,6 +2128,8 @@
   }
   const setPref = (k, v) => { prefs[k] = v; ls.set('tilly-' + k, v); };
   const setRow = (label, sub, control) => h('div', { class: 'set-row' }, h('div', { class: 'set-label' }, label, sub ? h('small', { text: sub }) : null), control);
+  const setRowI = (label, info, control, status) => h('div', { class: 'set-row' },
+    h('div', { class: 'set-label' }, h('span', { class: 'with-info' }, label, info ? infoBtn(info, `About ${typeof label === 'string' ? label : (label.textContent || 'this setting')}`) : null), status ? h('small', { text: status }) : null), control);
   const segPick = (label, options, value, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label }, options.map(([k, text]) => h('button', { 'aria-pressed': String(value === k), text, onclick: () => onPick(k) })));
   // a button that needs a second tap before it does something that can't be undone
   function armButton(cls, label, armedLabel, fn) {
@@ -2209,7 +2284,7 @@
     claimingRef = false;
   }
   function openInvite() {
-    setTab('settings');
+    setTab('pro');
     loadReferrals();
     requestAnimationFrame(() => { const el = document.querySelector('.invite-card'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
   }
@@ -2218,8 +2293,8 @@
     const r = mode === 'demo' ? DEMO_REF : refInfo;
     const head = h('div', { class: 'invite-top' },
       h('span', { class: 'invite-mark', 'aria-hidden': 'true' }, icon('gift')),
-      h('div', null, h('h2', { text: 'Give a month, get a month' }),
-        h('p', { class: 'note', text: `Invite friends to Tilly. When one joins with your link and adds ${(r && r.needs_receipts) || 3} receipts, you both get a month of Pro free. You can earn up to ${(r && r.max_rewards) || 12} months.` })));
+      h('div', null, h('h2', { class: 'with-info' }, 'Give a month, get a month', infoBtn(`When a friend joins with your link and adds ${(r && r.needs_receipts) || 3} receipts, you both get a month of Pro free. You can earn up to ${(r && r.max_rewards) || 12} months.`, 'How invites work')),
+        h('p', { class: 'note', text: 'Invite a friend and you both get Pro free for a month.' })));
     if (!r) {
       if (mode === 'remote' && !refLoading && !refErr) loadReferrals();
       return h('section', { class: 'card invite-card' }, head, h('p', { class: 'note', text: refErr || (session && session.offlineOnly) ? 'Connect to the internet to see your invite link.' : 'Getting your invite link…' }));
@@ -2313,9 +2388,10 @@
   }
   function familyCard() {
     const f = mode === 'demo' ? DEMO_FAM : fam;
-    const head = (title, note) => h('div', { class: 'invite-top' },
+    const head = (title, note, info) => h('div', { class: 'invite-top' },
       h('span', { class: 'invite-mark fam-mark', 'aria-hidden': 'true' }, icon('family')),
-      h('div', null, h('h2', { text: title }), h('p', { class: 'note', text: note })));
+      h('div', null, h('h2', { class: info ? 'with-info' : null }, title, info ? infoBtn(info, 'How family sharing works') : null), h('p', { class: 'note', text: note })));
+    const famInfo = 'Everyone in a family sees and adds to the same profiles, receipts, budgets and goals, each signed in with their own account. Changes show up for everyone right away. A family can have up to 6 people.';
     if (!f) {
       if (mode === 'remote' && !famLoading && !famErr) loadFamily();
       return h('section', { class: 'card family-card' }, head('Family sharing', 'Share one set of profiles and receipts with your family.'),
@@ -2323,7 +2399,7 @@
     }
     if (!f.in_family) {
       return h('section', { class: 'card family-card' },
-        head('Family sharing', 'Share one set of profiles, receipts, budgets and goals with your family. Everyone signs in with their own account and sees changes as they happen.'),
+        head('Family sharing', 'Share your profiles and receipts with your family.', famInfo),
         h('div', { class: 'fam-actions' },
           h('button', { class: 'btn primary', onclick: () => openFamilySheet('create') }, icon('plus'), 'Create a family'),
           h('button', { class: 'btn ghost', onclick: () => openFamilySheet('join') }, 'Join with a code')));
@@ -2337,7 +2413,7 @@
         const d = await famDo('remove', { p_user: m.id }); if (d) { toast(`${m.email} left the family`); render(); }
       }) : null)));
     const parts = [
-      head(f.name, owner ? 'You made this family. Everyone in it sees and adds to the same profiles, receipts, budgets and goals.' : 'You share this family’s profiles, receipts, budgets and goals.'),
+      head(f.name, owner ? 'You made this family.' : 'You share this family’s receipts.', famInfo),
       h('div', { class: 'invite-link' },
         h('div', { class: 'il-main' }, h('span', { class: 'il-label', text: 'Family code' }), h('b', { class: 'il-code', text: famCode(f.code) })),
         h('button', { class: 'btn ghost small', onclick: () => copyFamily(f) }, 'Copy')),
@@ -2570,38 +2646,40 @@
   const COACH_ACTIONS = {
     add_receipt: ['Add a receipt', () => openAdd()], receipts: ['Open receipts', () => setTab('receipts')],
     budgets: ['Open budgets', () => setTab('budgets')], goals: ['Open goals', () => setTab('goals')],
-    subscriptions: ['Open subscriptions', () => setTab('subs')], insights: ['Open insights', () => setTab('insights')],
+    subscriptions: ['Open subscriptions', () => setTab('subs')], insights: ['Open insights', () => setTab('spending')],
     invite: ['Invite friends', () => openInvite()], pro: ['See Tilly Pro', () => openPaywall()],
-    profiles: ['Open profiles', () => setTab('settings')], settings: ['Open settings', () => setTab('settings')],
+    profiles: ['Open profiles', () => setTab('profiles')], settings: ['Open settings', () => setTab('prefs')],
+    family: ['Open family sharing', () => setTab('family')], account: ['Open your account', () => setTab('account')], data: ['Open your data', () => setTab('data')],
+    prefs: ['Open preferences', () => setTab('prefs')], save: ['See ways to save', () => setTab('save')], stores: ['Open stores and prices', () => setTab('stores')],
     tour: ['Take the tour', () => startTour()], support: ['Contact support', () => openSupport()],
-    get_app: ['Get the app', () => openGetApp()],
+    get_app: ['Get the app', () => openGetApp()], my_pro: ['Open Pro & invites', () => setTab('pro')], privacy: ['Read the Privacy Policy', () => openDoc('privacy')],
   };
   // [words that point to the answer, answer, screen to offer]. More specific questions come first: ties go to the earlier one.
   const COACH_GUIDE = [
-    [['family', 'families', 'share', 'sharing', 'shared', 'same data', 'same receipts', 'see my receipts', 'join', 'family code', 'other account', 'another account', 'own account', 'her phone', 'his phone', 'their phone'], 'In Settings, under Family sharing, tap Create a family and send everyone the code. They make their own Tilly account and tap Join with a code. Then you all see and add to the same profiles, receipts, budgets and goals, up to 6 people.', 'settings'],
-    [['cancel', 'refund', 'unsubscribe', 'stop paying', 'end my plan'], 'To cancel Tilly Pro on the website, go to Settings > Tilly Pro > Manage subscription. If you subscribed in the App Store, cancel in iPhone Settings > your name > Subscriptions, and for Google Play, under Payments & subscriptions in the Play Store. Pro stays on until the end of the period you paid for.', 'settings'],
+    [['family', 'families', 'share', 'sharing', 'shared', 'same data', 'same receipts', 'see my receipts', 'join', 'family code', 'other account', 'another account', 'own account', 'her phone', 'his phone', 'their phone'], 'In Settings, under Family sharing, tap Create a family and send everyone the code. They make their own Tilly account and tap Join with a code. Then you all see and add to the same profiles, receipts, budgets and goals, up to 6 people.', 'family'],
+    [['cancel', 'refund', 'unsubscribe', 'stop paying', 'end my plan'], 'To cancel Tilly Pro on the website, go to Settings > Pro & invites > Manage subscription. If you subscribed in the App Store, cancel in iPhone Settings > your name > Subscriptions, and for Google Play, under Payments & subscriptions in the Play Store. Pro stays on until the end of the period you paid for.', 'my_pro'],
     [['restore', 'new phone', 'reinstall', 'lost pro', 'other device', 'switch phones', 'pro is gone', 'missing pro'], 'Pro belongs to your Tilly account, so just sign in on the new device. If you subscribed in the App Store or Google Play while signed in to a different Tilly account, open the Pro screen and tap Restore purchases.', 'pro'],
-    [['delete account', 'delete my account', 'close account', 'close my account', 'remove my account', 'erase everything'], 'Settings > Account > Delete account removes your account and everything in it for good. It stops a subscription you pay for on the website, but cancel an App Store or Google Play subscription in the store first.', 'settings'],
-    [['password', 'forgot', 'reset', 'recovery', 'locked out', 'sign in', 'log in', 'login', 'can t sign'], 'On the sign-in screen, tap Forgot password and use the recovery code you saved when you signed up. You can make a new recovery code or change your password in Settings > Account.', 'settings'],
-    [['invite', 'refer', 'referral', 'friend', 'free month', 'invite code', 'invite link', 'give a month'], 'Share your invite link from Settings. A friend who joins with it gets a month of Pro free right away, and once they\'ve added 3 receipts you get a month free too, up to 12 months. If you\'re paying, your free months wait until your plan ends.', 'invite'],
+    [['delete account', 'delete my account', 'close account', 'close my account', 'remove my account', 'erase everything'], 'Settings > Account > Delete account removes your account and everything in it for good. It stops a subscription you pay for on the website, but cancel an App Store or Google Play subscription in the store first.', 'account'],
+    [['password', 'forgot', 'reset', 'recovery', 'locked out', 'sign in', 'log in', 'login', 'can t sign'], 'On the sign-in screen, tap Forgot password and use the recovery code you saved when you signed up. You can make a new recovery code or change your password in Settings > Account.', 'account'],
+    [['invite', 'refer', 'referral', 'friend', 'free month', 'invite code', 'invite link', 'give a month'], 'Share your invite link from Settings > Pro & invites. A friend who joins with it gets a month of Pro free right away, and once they\'ve added 3 receipts you get a month free too, up to 12 months. If you\'re paying, your free months wait until your plan ends.', 'invite'],
     [['apple pay', 'google pay', 'credit card', 'debit card', 'card', 'payment method', 'pay', 'checkout', 'paypal'], 'On the website and the Android app from our site, checkout takes Apple Pay, Google Pay or any credit or debit card. In the iPhone app you pay through the App Store, and in the Google Play app through Google Play.', 'pro'],
-    [['currency', 'euro', 'pound', 'rupee', 'yen', 'dollar', 'exchange rate', 'convert'], 'Pick your currency in Settings > Preferences. Tilly converts amounts to it using current exchange rates.', 'settings'],
-    [['export', 'csv', 'json', 'backup', 'back up', 'download my data', 'pdf', 'report', 'print', 'spreadsheet', 'excel'], 'Settings > Your data lets you download everything as a spreadsheet (CSV) or a full backup (JSON). Pro adds a one-page monthly report you can save as a PDF on the website, from Insights.', 'settings'],
-    [['price tracker', 'tracker', 'unit price', 'per pound', 'per item', 'cheapest', 'compare prices', 'price went up', 'price'], 'The price tracker (Pro) follows what you pay for things you buy often, per item or per pound, and shows which store is cheapest. Open it from Insights.', 'insights'],
+    [['currency', 'euro', 'pound', 'rupee', 'yen', 'dollar', 'exchange rate', 'convert'], 'Pick your currency in Settings > Preferences. Tilly converts amounts to it using current exchange rates.', 'prefs'],
+    [['export', 'csv', 'json', 'backup', 'back up', 'download my data', 'pdf', 'report', 'print', 'spreadsheet', 'excel'], 'Settings > Your data lets you download everything as a spreadsheet (CSV) or a full backup (JSON). Pro adds a one-page monthly report you can save as a PDF on the website, from Insights > Months & tax or Settings > Your data.', 'data'],
+    [['price tracker', 'tracker', 'unit price', 'per pound', 'per item', 'cheapest', 'compare prices', 'price went up', 'price'], 'The price tracker (Pro) follows what you pay for things you buy often, per item or per pound, and shows which store is cheapest. Open it from Insights > Stores & prices.', 'stores'],
     [['tour', 'tutorial', 'walkthrough', 'getting started', 'new here', 'show me around', 'how does tilly work', 'how does this work', 'learn'], 'Take the one-minute tour for a quick look around: it shows where everything is. You can start it any time from Settings > Help & support.', 'tour'],
-    [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
+    [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Help & support > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
     [['offline', 'internet', 'sync', 'another device', 'other devices', 'phone and computer', 'computer', 'no connection'], 'Tilly works offline. Anything you add waits on your device and syncs when you\'re back online. Sign in on any device and your receipts are there.', null],
-    [['private', 'privacy', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy in Settings has the details.', 'settings'],
+    [['private', 'privacy', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy, in Settings > Help & support, has the details.', 'privacy'],
     [['wrong', 'misread', 'scanner', 'mistake', 'fix', 'edit', 'change a receipt', 'delete a receipt', 'delete', 'remove', 'correct', 'typo', 'duplicate'], 'Open Receipts, tap Edit, then tap a receipt to change any line, the date, the store or whose it is. You can delete a whole receipt there too. When scanning, a flat, well-lit receipt with the whole thing in the frame reads best.', 'receipts'],
-    [['2 step', 'two step', '2fa', 'two factor', 'authenticator', 'hacked', 'hack', 'security', 'secure', 'safe', 'encrypt', 'encrypted', 'stolen'], 'Turn on 2-step sign-in in Settings, then Account. Signing in will also need a 6-digit code from an authenticator app, so a stolen password isn\'t enough. Your data is encrypted on the way to our servers and while it\'s stored, and each account only sees its own data or its family\'s.', 'settings'],
+    [['2 step', 'two step', '2fa', 'two factor', 'authenticator', 'hacked', 'hack', 'security', 'secure', 'safe', 'encrypt', 'encrypted', 'stolen'], 'Turn on 2-step sign-in in Settings, then Account. Signing in will also need a 6-digit code from an authenticator app, so a stolen password isn\'t enough. Your data is encrypted on the way to our servers and while it\'s stored, and each account only sees its own data or its family\'s.', 'account'],
     [['tab', 'everyone', 'separate', 'together', 'switch between', 'just mine', 'only mine', 'each person', 'per person'], 'The tabs under the header switch between people. Everyone shows the whole household together, and tapping a name shows only that person\'s receipts, totals, insights and budget on every screen.', null],
-    [['profile', 'person', 'people', 'member', 'family', 'kid', 'partner', 'spouse', 'husband', 'wife', 'mom', 'dad', 'rename', 'pet', 'business'], 'A profile is anyone or anything you want a separate total for: you, a partner, the kids, a pet or a side business. Add, rename, recolor or delete profiles in Settings. Free accounts have up to 3, and Pro has no limit.', 'profiles'],
+    [['profile', 'person', 'people', 'member', 'family', 'kid', 'partner', 'spouse', 'husband', 'wife', 'mom', 'dad', 'rename', 'pet', 'business'], 'A profile is anyone or anything you want a separate total for: you, a partner, the kids, a pet or a side business. Add, rename, recolor or delete profiles in Settings > Profiles. Free accounts have up to 3, and Pro has no limit.', 'profiles'],
     [['budget', 'limit', 'allowance', 'overspend', 'over budget', 'per day', 'daily'], 'In Plan > Budgets, set a monthly budget and Tilly shows what\'s left and how much you can spend each day to stay on track. It warns you when a receipt pushes a budget past 80% or 100%. Pro adds a budget for each category and each person.', 'budgets'],
-    [['goal', 'save for', 'saving for', 'vacation', 'fund', 'target'], 'In Plan > Goals, add something you\'re saving for with a target and a date. Tilly works out how much to put aside each month. Free accounts get one goal, and Pro has no limit.', 'goals'],
+    [['goal', 'save for', 'saving for', 'vacation', 'fund', 'target'], 'In Plan > Savings goals, add something you\'re saving for with a target and a date. Tilly works out how much to put aside each month. Free accounts get one goal, and Pro has no limit.', 'goals'],
     [['subscription', 'netflix', 'spotify', 'recurring', 'bill', 'renew', 'rent', 'gym', 'membership'], 'In Plan > Subscriptions, add each recurring bill with its price and how often it renews. Tilly adds a charge on every renewal date, so it counts in your totals without typing it in.', 'subscriptions'],
     [['month', 'past', 'last month', 'history', 'year', 'all time', 'previous', 'older', 'trend'], 'Use the month picker at the top to see any month you\'ve tracked, or All time. Insights also has a 12-month trend and a month-by-month list you can tap.', 'insights'],
-    [['where', 'went', 'money go', 'spent', 'spending', 'breakdown', 'category', 'categories', 'store', 'total', 'how much'], 'Insights shows where your money went: by category, store, person and day, with highlights and a 12-month trend. On Home, Where it went shows your top categories and Who spent what shows each person.', 'insights'],
-    [['save', 'saving', 'save money', 'spend less', 'cheaper', 'tip', 'cut', 'cut back', 'reduce', 'lower', 'groceries', 'eating out', 'insight'], 'Insights starts with Ways to save: tips from your own receipts, like fees to skip, categories running high and stores that charge more for the same thing, each with what it could save. A monthly budget in Plan helps too.', 'insights'],
+    [['where', 'went', 'money go', 'spent', 'spending', 'breakdown', 'category', 'categories', 'store', 'total', 'how much'], 'Insights shows where your money went, with a page each for Spending, Categories, Stores & prices, and Months & tax. Open them from the menu. On Home, Where it went shows your top categories and Who spent what shows each person.', 'insights'],
+    [['save', 'saving', 'save money', 'spend less', 'cheaper', 'tip', 'cut', 'cut back', 'reduce', 'lower', 'groceries', 'eating out', 'insight'], 'Insights > Ways to save has tips from your own receipts, like fees to skip, categories running high and stores that charge more for the same thing, each with what it could save. A monthly budget in Plan helps too.', 'save'],
     [['pro', 'premium', 'upgrade', 'cost', 'how much is', 'trial', 'free trial', 'subscribe', 'worth it'], 'Tilly Pro adds every way to save, the price tracker, budgets for each category and person, unlimited profiles and goals, monthly reports and Pro colors. It\'s $2.99 a month or $24.99 a year in the US. On the website you can try it free for 14 days with no card.', 'pro'],
     [['scan', 'photo', 'camera', 'picture', 'add', 'receipt', 'snap', 'type in', 'manually'], 'Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the store, date, items, prices and tax right on your device, and the photo never leaves it. Check each line, fix anything it misread, then tap Add receipt. You can also type items in yourself.', 'add_receipt'],
     [['support', 'help', 'contact', 'bug', 'broken', 'problem', 'email', 'not working', 'crash', 'error', 'feedback'], 'If something isn\'t working, send us a message from Settings > Help & support > Contact support and we\'ll reply by email.', 'support'],
@@ -2617,10 +2695,19 @@
     return best[0] + (best[1] ? `\n[[action:${best[1]}]]` : '');
   }
 
-  let coachLog = [], coachBusy = false, coachOn = null;
+  let coachLog = [], coachBusy = false, coachOn = null, coachWaiting = null;
   const coachShareKey = () => 'tilly-coach-share-' + (userId() || mode);
   const coachShared = () => ls.get(coachShareKey()) === '1';
-  const coachAi = () => mode === 'remote' && coachOn === true && !!session && !session.offlineOnly && navigator.onLine;
+  // Nothing goes to the AI until the person allows it (App Store guideline 5.1.2(i)): 'yes', 'no' or unset, per account.
+  const coachAiKey = () => 'tilly-coach-ai-' + (userId() || mode);
+  const coachChoice = () => ls.get(coachAiKey());
+  const coachReady = () => mode === 'remote' && coachOn === true && !!session && !session.offlineOnly && navigator.onLine;
+  const coachAi = () => coachReady() && coachChoice() === 'yes';
+  const coachAsk = () => coachReady() && coachChoice() !== 'yes' && coachChoice() !== 'no';
+  function setCoachAi(on) {
+    ls.set(coachAiKey(), on ? 'yes' : 'no');
+    if (!on) ls.set(coachShareKey(), '0');
+  }
   async function loadCoachConfig() {
     if (coachOn != null || mode !== 'remote') return;
     try {
@@ -2693,7 +2780,12 @@
   }
   const COACH_CHIPS = ['How do I scan a receipt?', 'Where did my money go this month?', 'How can I spend less on groceries?', 'How do invites work?', 'What does Pro include?'];
   function drawCoach() {
-    const log = $('coach-log'), ai = coachAi();
+    const log = $('coach-log'), ai = coachAi(), ask = coachAsk();
+    $('coach-consent').hidden = !ask;
+    for (const id of ['coach-log', 'coach-form']) $(id).hidden = ask;
+    $('coach-chips').hidden = ask;
+    document.querySelector('.coach-foot').hidden = ask;
+    if (ask) { $('coach-sub').textContent = 'Choose how the coach answers'; return; }
     log.replaceChildren(...coachLog.map(drawMsg));
     log.scrollTop = log.scrollHeight;
     const fresh = !coachLog.some((m) => m.role === 'user');
@@ -2703,7 +2795,8 @@
     $('coach-share').checked = coachShared();
     $('coach-share').closest('.coach-share').hidden = !ai;
     $('coach-sub').textContent = ai ? 'Ask about Tilly or your money' : mode === 'remote' && coachOn && !navigator.onLine ? 'Offline: answers from the guide' : 'Answers from the Tilly guide';
-    $('coach-fine').textContent = ai ? "Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice." : "For anything the guide doesn't cover, contact support from Help.";
+    $('coach-fine').textContent = ai ? "Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice."
+      : coachReady() && coachChoice() === 'no' ? 'AI answers are off, so nothing you type is sent. Turn them on in Settings.' : "For anything the guide doesn't cover, contact support from Help.";
     $('coach-send').disabled = coachBusy;
   }
   async function openCoach(question) {
@@ -2714,6 +2807,13 @@
     await loadCoachConfig();
     if (!$('sheet-coach').hidden && !coachBusy) drawCoach();
     if (question) sendCoach(question);
+    else if (coachAsk()) setTimeout(() => $('coach-allow').focus(), 60);
+  }
+  function chooseCoachAi(on) {
+    setCoachAi(on);
+    drawCoach();
+    const q = coachWaiting; coachWaiting = null;
+    if (q) sendCoach(q); else $('coach-input').focus();
   }
   const GUIDE_NOTE = {
     offline: "You're offline, so here's what the Tilly guide says.",
@@ -2725,12 +2825,13 @@
   async function sendCoach(text) {
     text = String(text || '').trim().slice(0, 800);
     if (!text || coachBusy) return;
+    if (mode === 'remote' && coachOn == null) await loadCoachConfig();
+    if (coachAsk()) { coachWaiting = text; drawCoach(); return; } // the answer waits for their choice
     coachLog.push({ role: 'user', text });
     const reply = { role: 'assistant', text: '', pending: true };
     coachLog.push(reply);
     coachBusy = true; drawCoach();
     const guide = (note) => { reply.text = (note ? note + '\n\n' : '') + guideAnswer(text); reply.src = 'guide'; };
-    if (mode === 'remote' && coachOn == null) await loadCoachConfig();
     if (!coachAi()) {
       await new Promise((r) => setTimeout(r, 300));
       guide(mode === 'remote' && coachOn && !navigator.onLine ? GUIDE_NOTE.offline : '');
@@ -2748,7 +2849,7 @@
           else if (next && next.src === 'ai' && !next.err) history.push({ role: 'user', text: m.text }, { role: 'assistant', text: next.text });
         });
         const res = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-          body: JSON.stringify({ messages: history, summary: coachShared() ? spendingSummary() : '', where: STORE === 'stripe' ? (NATIVE ? 'stripe' : 'web') : STORE, tab: tab === 'plan' ? `plan (${planSeg})` : tab }) });
+          body: JSON.stringify({ messages: history, summary: coachShared() ? spendingSummary() : '', where: STORE === 'stripe' ? (NATIVE ? 'stripe' : 'web') : STORE, tab: NAV_LABEL[navKey()] || tab }) });
         if (!res.ok) { const d = await res.json().catch(() => ({})); throw { code: d.error || 'server_error', limit: d.limit }; }
         const reader = res.body.getReader(), dec = new TextDecoder();
         let last = 0;
@@ -2782,12 +2883,14 @@
   const fitCoachInput = () => { const t = $('coach-input'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; };
   $('open-coach').addEventListener('click', () => openCoach());
   $('help-coach').addEventListener('click', () => { closeSheets(); openCoach(); });
-  $('help-tour').addEventListener('click', () => { closeSheets(); startTour(); });
+  $('help-tour').addEventListener('click', () => { closeSheets(); if ($('app').hidden) openIntro(false); else startTour(); });
   $('coach-form').addEventListener('submit', (e) => { e.preventDefault(); if (coachBusy) return; const t = $('coach-input').value; $('coach-input').value = ''; fitCoachInput(); sendCoach(t); });
   $('coach-input').addEventListener('input', fitCoachInput);
   $('coach-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('coach-form').requestSubmit(); } });
   $('coach-new').addEventListener('click', () => { if (coachBusy) return; coachLog = [{ role: 'assistant', hello: true, local: true, text: '' }]; drawCoach(); $('coach-input').focus(); });
   $('coach-share').addEventListener('change', (e) => { ls.set(coachShareKey(), e.target.checked ? '1' : '0'); });
+  $('coach-allow').addEventListener('click', () => chooseCoachAi(true));
+  $('coach-deny').addEventListener('click', () => chooseCoachAi(false));
 
   // ---------- TOUR ----------
   // A one-minute look around: the first time a new account opens Tilly, and any time from Help.
@@ -2795,18 +2898,27 @@
     { title: 'Welcome to Tilly', text: "Here's a one-minute look around, so you know where everything is." },
     { sel: ['#hero'], title: 'Your month, printed', text: 'The receipt at the top is what you spent this month, items plus tax. Tap its barcode to share a summary.' },
     { sel: ['#who-tabs'], title: 'A tab for each person', text: 'Tap a name to see only their spending on every screen. Everyone shows all of you together.' },
-    { sel: ['#open-add'], title: 'Add a receipt', text: 'Snap a photo and Tilly reads the items and prices for you, right on your device. You can also type them in.' },
-    { sel: ['.tabs [data-tab="receipts"]'], title: 'Every receipt', text: 'Search, fix or delete any receipt. Each one keeps its store, items and tax.' },
-    { sel: ['.tabs [data-tab="plan"]'], title: 'Plan ahead', text: 'Set a monthly budget, save toward goals and keep track of subscriptions.' },
-    { sel: ['.tabs [data-tab="insights"]'], title: 'Ways to save', text: 'See where your money went, with tips that show how much each change could save.' },
+    { sel: ['#open-add', '#open-add-side'], title: 'Add a receipt', text: 'Snap a photo and Tilly reads the items and prices for you, right on your device. You can also type them in.' },
+    { sel: ['#open-menu'], title: 'Everything else is in the menu', text: 'Receipts, budgets, goals, subscriptions, insights and settings each have their own page. Tap here to get to any of them.' },
+    { sel: ['.side [data-nav="receipts"]'], title: 'Every receipt', text: 'Search, fix or delete any receipt. Each one keeps its store, items and tax.' },
+    { sel: ['.side [aria-labelledby="side-plan"]'], title: 'Plan ahead', text: 'Budgets, savings goals and subscriptions, each on its own page.' },
+    { sel: ['.side [aria-labelledby="side-ins"]'], title: 'Ways to save', text: 'See where your money went, with tips that show how much each change could save.' },
     { sel: ['.top .pill-select'], title: 'Any month', text: "Switch months to look back at anything you've tracked, or see all time." },
     { sel: ['#open-coach'], title: 'Ask Tilly Coach', text: 'Stuck or curious? Ask the coach anything about the app, or for ideas to spend less.' },
-    { sel: ['#open-settings', '.tabs [data-tab="settings"]'], title: 'Settings', text: 'Invite friends for free Pro, manage profiles, pick your currency and get help.' },
+    { sel: ['.side [aria-labelledby="side-set"]'], title: 'Settings', text: 'Profiles, family sharing, Pro, your data and your account. Help is at the bottom.' },
     { title: "You're all set", text: () => (tourAddFirst() ? 'Add your first receipt to get started. You can take this tour again from Help.' : 'You can take this tour again any time from Help.'), last: true },
   ];
   let tourSteps = [], tourAt = 0, tourTimers = [];
   const tourAddFirst = () => mode === 'remote' && !allData().purchases.length;
-  const visibleEl = (sels) => { for (const q of sels || []) { const el = document.querySelector(q); if (el && !el.closest('[hidden]') && el.getClientRects().length && el.offsetWidth) return el; } return null; };
+  const visibleEl = (sels) => {
+    for (const q of sels || []) {
+      const el = document.querySelector(q);
+      if (!el || el.closest('[hidden]') || !el.getClientRects().length || !el.offsetWidth || getComputedStyle(el).visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      if (r.right > 0 && r.left < window.innerWidth) return el;
+    }
+    return null;
+  };
   function maybeTour() {
     if (mode !== 'remote' || !loaded || !userId() || $('app').hidden) return false;
     if (!profiles.length && !ls.get('tilly-welcomed-' + userId())) return false; // the welcome comes first
@@ -2949,27 +3061,29 @@
         row('spark', "What's new", () => openSheet('sheet-new')),
         NATIVE ? null : row('phone', 'Get the app', openGetApp),
         row('doc', 'Terms of Service', () => openDoc('terms')),
-        row('shield', 'Privacy Policy', () => openDoc('privacy'))),
+        row('shield', 'Privacy Policy', () => openDoc('privacy')),
+        row('info', 'Open-source licenses', () => openDoc('licenses'))),
       h('p', { class: 'fine version', text: `Tilly ${APP_VERSION}${NATIVE ? ' · ' + (PLATFORM === 'ios' ? 'iPhone' : 'Android') + ' app' : ''}` }));
   }
   function viewSettings() {
-    // profiles
-    const list = h('div', { class: 'plist' }, profiles.map((p) => {
-      const n = purchases.filter((x) => x.profile_id === p.id);
-      return h('div', { class: 'prow' }, avatar(p.name, colorVar(p.color), 'round solid'),
-        h('div', { style: { minWidth: 0 } }, h('div', { class: 'prow-name', text: p.name }), h('div', { class: 'prow-sub', text: `${money(sum(n, 'price'))} · ${plural(n.length, 'item')}` })),
-        h('button', { class: 'btn ghost small', text: 'Edit', onclick: () => openProfileSheet(p) }));
-    }));
-    if (!profiles.length) list.append(h('p', { class: 'empty', text: 'No profiles yet.' }));
-    const out = [
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Settings' })),
-      proCard(),
-      familyCard(),
-      inviteCard(),
-      card('Profiles', 'Rename, recolor or delete a profile, or add a new one.', list, h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => openProfileSheet(null) }, icon('plus'), 'New profile')),
+    const SET_TITLE = { profiles: 'Profiles', family: 'Family sharing', pro: 'Pro & invites', prefs: 'Preferences', data: 'Your data', account: mode === 'demo' ? 'Your account' : 'Account', help: 'Help & support' };
+    if (!SET_TITLE[setSeg]) setSeg = 'profiles';
+    const head = h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: SET_TITLE[setSeg] }));
+    const profilesCard = () => {
+      const list = h('div', { class: 'plist' }, profiles.map((p) => {
+        const n = purchases.filter((x) => x.profile_id === p.id);
+        return h('div', { class: 'prow' }, avatar(p.name, colorVar(p.color), 'round solid'),
+          h('div', { style: { minWidth: 0 } }, h('div', { class: 'prow-name', text: p.name }), h('div', { class: 'prow-sub', text: `${money(sum(n, 'price'))} · ${plural(n.length, 'item')}` })),
+          h('button', { class: 'btn ghost small', text: 'Edit', onclick: () => openProfileSheet(p) }));
+      }));
+      if (!profiles.length) list.append(h('p', { class: 'empty', text: 'No profiles yet.' }));
+      return cardI('Your profiles', 'A profile is anyone or anything you want a separate total for. Rename, recolor or delete one with Edit.', list,
+        h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => openProfileSheet(null) }, icon('plus'), 'New profile'));
+    };
+    const prefsCards = () => [
       card('Appearance', null, accentRow()),
-      card('Preferences', 'Saved on this device.',
-        setRow('Currency', cur() === '$' ? 'Amounts are saved in US dollars. Pick another currency to convert everything at the latest exchange rate.' : `Converted from US dollars at 1 USD = ${rate().toLocaleString('en-US', { maximumFractionDigits: 4 })} ${CUR[cur()].code}${fx && fx.date ? ` (rate from ${fmtDate(fx.date)})` : ''}. New receipts are entered in ${CUR[cur()].code}.`, (() => {
+      cardI('Preferences', 'Saved on this device.',
+        setRowI('Currency', cur() === '$' ? 'Amounts are saved in US dollars. Pick another currency to convert everything at the latest exchange rate.' : `Converted from US dollars at 1 USD = ${rate().toLocaleString('en-US', { maximumFractionDigits: 4 })} ${CUR[cur()].code}${fx && fx.date ? ` (rate from ${fmtDate(fx.date)})` : ''}. New receipts are entered in ${CUR[cur()].code}.`, (() => {
           const sel = h('select', { class: 'set-select', 'aria-label': 'Currency' }, CURRENCIES.map((c) => new Option(`${c} ${CUR[c].code}`, c))); sel.value = cur();
           sel.addEventListener('change', async () => {
             const want = sel.value;
@@ -2977,65 +3091,76 @@
             setPref('currency', want); heroShown = null; render();
           });
           return sel; })()),
-        setRow('Open on', 'Which month shows first when you open Tilly.', segPick('Open on', [['latest', 'Latest month'], ['all', 'All time']], prefs.start, (k) => { setPref('start', k); month = k === 'all' ? 'all' : monthList()[0] || 'all'; render(); }))),
+        setRowI('Open on', 'Which month shows first when you open Tilly.', segPick('Open on', [['latest', 'Latest month'], ['all', 'All time']], prefs.start, (k) => { setPref('start', k); month = k === 'all' ? 'all' : monthList()[0] || 'all'; render(); }))),
       card('Notifications', null,
         NATIVE
-          ? setRow('Monthly reminder', "On the 1st at 9 AM, with last month's total.", segPick('Monthly reminder', [['off', 'Off'], ['on', 'On']], prefs.reminder ? 'on' : 'off', (k) => setReminder(k === 'on')))
-          : setRow('Monthly reminder', 'Get it in the Tilly phone app. Here, Home shows a recap of last month during the first week.', null)),
-      card('Your data', null,
-        setRow('Export', 'Download every receipt as a spreadsheet file (CSV).', h('button', { class: 'btn ghost small', text: 'Export', disabled: !purchases.length, onclick: exportCsv })),
-        setRow('Full backup', 'Everything in your account in one file (JSON).', h('button', { class: 'btn ghost small', text: 'Download', onclick: exportJson })),
-        setRow(h('span', { class: 'lbl-pro' }, 'Monthly report', isPro() ? null : proChip('tiny')), NATIVE ? 'Open Tilly on the web to save a PDF report.' : 'A one-page PDF of the month you have open.', h('button', { class: 'btn ghost small', text: 'Make PDF', disabled: NATIVE || !purchases.length, onclick: printReport }))),
+          ? setRowI('Monthly reminder', "On the 1st at 9 AM, with last month's total.", segPick('Monthly reminder', [['off', 'Off'], ['on', 'On']], prefs.reminder ? 'on' : 'off', (k) => setReminder(k === 'on')))
+          : setRowI('Monthly reminder', 'Get it in the Tilly phone app. Here, Home shows a recap of last month during the first week.', h('span', { class: 'set-val', text: 'In the app' }))),
     ];
-    if (mode === 'demo') {
-      out.push(helpCard());
-      out.push(card('Like what you see?', 'Create a free account to track your own receipts.', h('button', { class: 'btn primary', text: 'Create account', onclick: () => leaveDemo(true) }), h('button', { class: 'btn ghost', style: { marginTop: '10px' }, text: 'Leave the demo', onclick: () => leaveDemo(false) })));
+    const dataCards = () => {
+      const out = [card('Your data', null,
+        setRowI('Export', 'Download every receipt as a spreadsheet file (CSV).', h('button', { class: 'btn ghost small', text: 'Export', disabled: !purchases.length, onclick: exportCsv })),
+        setRowI('Full backup', 'Everything in your account in one file (JSON).', h('button', { class: 'btn ghost small', text: 'Download', onclick: exportJson })),
+        setRowI(h('span', { class: 'lbl-pro' }, 'Monthly report', isPro() ? null : proChip('tiny')), NATIVE ? 'Open Tilly on the web to save a PDF report.' : 'A one-page PDF of the month you have open.', h('button', { class: 'btn ghost small', text: 'Make PDF', disabled: NATIVE || !purchases.length, onclick: printReport })),
+        mode === 'remote' ? setRowI('AI answers in Tilly Coach', coachChoice() === 'yes' ? "On: your questions go to Anthropic's AI to write answers. Turn it off and the coach answers from the Tilly guide and sends nothing." : "Off: the coach answers from the Tilly guide and sends nothing. Turn it on and your questions go to Anthropic's AI to write answers.",
+          segPick('AI answers in Tilly Coach', [['off', 'Off'], ['on', 'On']], coachChoice() === 'yes' ? 'on' : 'off', (k) => { setCoachAi(k === 'on'); render(); })) : null)];
+      if (mode === 'remote' && !imported && !(fam && fam.in_family && !fam.owner)) {
+        const input = h('input', { class: 'input', type: 'password', placeholder: 'Family passcode', 'aria-label': 'Family passcode', autocomplete: 'off' });
+        const status = h('p', { class: 'status', 'aria-live': 'polite' });
+        const btn = h('button', { class: 'btn primary', text: 'Import' });
+        btn.addEventListener('click', async () => {
+          if (!input.value.trim()) { status.className = 'status err'; status.textContent = 'Enter the family passcode first.'; return; }
+          btn.disabled = true; status.className = 'status'; status.replaceChildren(h('span', { class: 'spin' }), 'Bringing your receipts over…');
+          try {
+            const d = await callAccount('import_legacy', { passcode: input.value.trim() }, true);
+            toast(`Imported ${d.purchases} items`);
+            month = null; await refresh(); setTab('home');
+          } catch (e) {
+            btn.disabled = false; status.className = 'status err';
+            status.textContent = e.code === 'wrong_passcode' ? "That passcode didn't match." : e.code === 'already_imported' ? 'This account already imported that data.' : "Couldn't import right now. Check your connection and try again.";
+          }
+        });
+        out.push(cardI('Coming from Family Spending?', 'Enter the family passcode from the old app to copy its receipts into this account. Mom and Dad are added as profiles.', h('div', { class: 'import-row' }, input, btn), status));
+      }
       return out;
-    }
-    const newCode = async () => { const d = await callAccount('new_recovery_code', {}, true); recoveryAt = new Date().toISOString(); render(); showCode(d.recovery_code, recoveryWas ? 'Your old code no longer works. Save this new one somewhere safe. It is shown only once.' : null); };
-    const recoveryWas = !!recoveryAt;
-    const codeBtn = recoveryAt
-      ? armButton('btn ghost small', 'Replace', 'Tap again: the old code stops working', newCode)
-      : h('button', { class: 'btn primary small', text: 'Create', onclick: async (e) => { e.target.disabled = true; try { await newCode(); } catch { e.target.disabled = false; toast("Couldn't create a code. Try again."); } } });
-    out.push(card('Account', null,
-      !recoveryAt ? h('p', { class: 'warn-note', style: { marginBottom: '12px' }, text: "You don't have a recovery code yet. Create one so you can reset your password if you forget it." }) : null,
-      setRow('Email', (session && session.user && session.user.email) || '', null),
-      setRow('Password', null, h('button', { class: 'btn ghost small', text: 'Change', onclick: () => openPasswordSheet(false) })),
-      setRow('Recovery code', recoveryAt ? `Created ${fmtDate(recoveryAt.slice(0, 10))}. Use it to reset a forgotten password.` : 'Not set up yet.', codeBtn),
-      setRow('2-step sign-in', !mfaInfo || mfaInfo.error ? (mfaInfo ? "Couldn't check. Connect to the internet and try again." : 'Checking…')
-        : mfaInfo.on ? `On since ${fmtDay(mfaInfo.factor.created_at)}. Signing in also needs a code from your authenticator app.` : "Off. Turn it on so a stolen password isn't enough to get in.",
-        mfaInfo && !mfaInfo.error ? (mfaInfo.on ? armButton('btn ghost small', 'Turn off', 'Tap again to turn off', mfaOff) : h('button', { class: 'btn primary small', text: 'Turn on', onclick: startMfaSetup })) : null),
-      setRow('Sign out', 'On this device.', h('button', { class: 'btn ghost small', text: 'Sign out', onclick: signOut })),
-      setRow('Sign out everywhere', 'On every phone and computer, this one too. Use it if you lose a device.', armButton('btn ghost small', 'Sign out all', 'Tap again', signOutEverywhere)),
-      setRow('Delete account', (fam && fam.in_family ? (fam.owner ? (fam.members.length > 1 ? 'Removes your account for good. Your family keeps its profiles and receipts, and the next person in it takes it over.' : 'Removes your account, your family, its profiles and every receipt for good.') : `Removes your account for good. ${fam.name} keeps its profiles and receipts.`) : 'Removes your account, profiles and every receipt for good.') + (paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
-        ? ` It doesn't cancel your ${ent.source === 'apple' ? 'App Store' : 'Google Play'} subscription, so cancel that first in ${ent.source === 'apple' ? 'your Apple Account settings' : 'Google Play'}.` : ''), armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
-        await callAccount('delete_account', { confirm: 'DELETE' }, true);
-        clearLocalCopy();
-        if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
-        try { await sb.auth.signOut({ scope: 'local' }); } catch {}
-        session = null; mode = null; showAuth('up'); toast('Your account was deleted');
-      }))));
-    if (!mfaInfo && !mfaLoading) loadMfa();
-    if (!imported && !(fam && fam.in_family && !fam.owner)) {
-      const input = h('input', { class: 'input', type: 'password', placeholder: 'Family passcode', 'aria-label': 'Family passcode', autocomplete: 'off' });
-      const status = h('p', { class: 'status', 'aria-live': 'polite' });
-      const btn = h('button', { class: 'btn primary', text: 'Import' });
-      btn.addEventListener('click', async () => {
-        if (!input.value.trim()) { status.className = 'status err'; status.textContent = 'Enter the family passcode first.'; return; }
-        btn.disabled = true; status.className = 'status'; status.replaceChildren(h('span', { class: 'spin' }), 'Bringing your receipts over…');
-        try {
-          const d = await callAccount('import_legacy', { passcode: input.value.trim() }, true);
-          toast(`Imported ${d.purchases} items`);
-          month = null; await refresh(); setTab('home');
-        } catch (e) {
-          btn.disabled = false; status.className = 'status err';
-          status.textContent = e.code === 'wrong_passcode' ? "That passcode didn't match." : e.code === 'already_imported' ? 'This account already imported that data.' : "Couldn't import right now. Check your connection and try again.";
-        }
-      });
-      out.push(card('Coming from Family Spending?', 'Enter the family passcode from the old app to copy its receipts into this account. Mom and Dad are added as profiles.', h('div', { class: 'import-row' }, input, btn), status));
-    }
-    out.push(helpCard());
-    return out;
+    };
+    const accountCards = () => {
+      if (mode === 'demo') return [card('Like what you see?', 'Create a free account to track your own receipts.', h('button', { class: 'btn primary', text: 'Create account', onclick: () => leaveDemo(true) }), h('button', { class: 'btn ghost', style: { marginTop: '10px' }, text: 'Leave the demo', onclick: () => leaveDemo(false) }))];
+      const newCode = async () => { const d = await callAccount('new_recovery_code', {}, true); recoveryAt = new Date().toISOString(); render(); showCode(d.recovery_code, recoveryWas ? 'Your old code no longer works. Save this new one somewhere safe. It is shown only once.' : null); };
+      const recoveryWas = !!recoveryAt;
+      const codeBtn = recoveryAt
+        ? armButton('btn ghost small', 'Replace', 'Tap again: the old code stops working', newCode)
+        : h('button', { class: 'btn primary small', text: 'Create', onclick: async (e) => { e.target.disabled = true; try { await newCode(); } catch { e.target.disabled = false; toast("Couldn't create a code. Try again."); } } });
+      if (!mfaInfo && !mfaLoading) loadMfa();
+      return [card('Account', null,
+        !recoveryAt ? h('p', { class: 'warn-note', style: { marginBottom: '12px' }, text: "You don't have a recovery code yet. Create one so you can reset your password if you forget it." }) : null,
+        setRow('Email', (session && session.user && session.user.email) || '', null),
+        setRow('Password', null, h('button', { class: 'btn ghost small', text: 'Change', onclick: () => openPasswordSheet(false) })),
+        setRowI('Recovery code', 'Use it to reset a forgotten password. It is shown only once, so keep it somewhere safe.', codeBtn, recoveryAt ? `Created ${fmtDate(recoveryAt.slice(0, 10))}` : 'Not set up yet'),
+        setRowI('2-step sign-in', "With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough.",
+          mfaInfo && !mfaInfo.error ? (mfaInfo.on ? armButton('btn ghost small', 'Turn off', 'Tap again to turn off', mfaOff) : h('button', { class: 'btn primary small', text: 'Turn on', onclick: startMfaSetup })) : null,
+          !mfaInfo || mfaInfo.error ? (mfaInfo ? "Couldn't check. Connect to the internet and try again." : 'Checking…') : mfaInfo.on ? `On since ${fmtDay(mfaInfo.factor.created_at)}` : 'Off'),
+        setRow('Sign out', 'On this device.', h('button', { class: 'btn ghost small', text: 'Sign out', onclick: signOut })),
+        setRowI('Sign out everywhere', 'Signs out on every phone and computer, this one too. Use it if you lose a device.', armButton('btn ghost small', 'Sign out all', 'Tap again', signOutEverywhere)),
+        setRowI('Delete account', fam && fam.in_family ? (fam.owner ? (fam.members.length > 1 ? 'Removes your account for good. Your family keeps its profiles and receipts, and the next person in it takes it over.' : 'Removes your account, your family, its profiles and every receipt for good.') : `Removes your account for good. ${fam.name} keeps its profiles and receipts.`) : 'Removes your account, profiles and every receipt for good.', armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
+          await callAccount('delete_account', { confirm: 'DELETE' }, true);
+          clearLocalCopy();
+          if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
+          try { await sb.auth.signOut({ scope: 'local' }); } catch {}
+          session = null; mode = null; showAuth('up'); toast('Your account was deleted');
+        }), paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
+          ? `It doesn't cancel your ${ent.source === 'apple' ? 'App Store' : 'Google Play'} subscription, so cancel that first in ${ent.source === 'apple' ? 'your Apple Account settings' : 'Google Play'}.` : null))];
+    };
+    const SECTIONS = {
+      profiles: () => [profilesCard()],
+      family: () => [familyCard()],
+      pro: () => [proCard(), inviteCard()],
+      prefs: prefsCards,
+      data: dataCards,
+      account: accountCards,
+      help: () => [helpCard()],
+    };
+    return [head, subNav('settings'), ...SECTIONS[setSeg]()];
   }
 
   // ---------- render ----------
@@ -3048,16 +3173,17 @@
   }
   narrowTop.addEventListener('change', () => { if (loaded && !$('app').hidden) renderMonthSelect(); });
   function render() {
+    closePop();
     renderMonthSelect();
-    document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
+    const nk = navKey();
+    document.querySelectorAll('.side [data-nav]').forEach((b) => b.setAttribute('aria-current', b.dataset.nav === nk ? 'page' : 'false'));
     const view = $('view');
     const keepFocus = document.activeElement && document.activeElement.id === 'receipt-search';
     if (loadError && !loaded) { view.replaceChildren(h('div', { class: 'card empty' }, h('p', { text: "Couldn't load your receipts. Check your connection." }), h('button', { class: 'btn primary', style: { marginTop: '12px' }, text: 'Try again', onclick: refresh }))); return; }
     if (!loaded) { view.replaceChildren(h('div', { class: 'card empty' }, h('span', { class: 'spin' }), 'Loading your receipts…')); return; }
-    $('open-settings').setAttribute('aria-current', tab === 'settings' ? 'page' : 'false');
     $('month').closest('.pill-select').hidden = tab === 'plan' || tab === 'settings';
     $('pro-badge').hidden = !isPro(); $('pro-badge-side').hidden = !isPro();
-    view.dataset.tab = tab; document.body.dataset.tab = tab;
+    view.dataset.tab = tab; view.dataset.nav = nk; document.body.dataset.tab = tab;
     renderWho();
     const draw = () => (tab === 'receipts' ? viewReceipts() : tab === 'insights' ? viewInsights() : tab === 'settings' ? viewSettings() : tab === 'plan' ? viewPlan() : viewHome());
     const kids = tab === 'settings' ? draw() : scoped(draw);
@@ -3095,22 +3221,78 @@
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
     all[j].click();
   });
+  // section name -> [screen, part of it]. The sidebar lists every section; the screen draws only that part.
+  const NAV = {
+    home: ['home'], receipts: ['receipts'],
+    budgets: ['plan', 'budgets'], goals: ['plan', 'goals'], subs: ['plan', 'subs'],
+    save: ['insights', 'save'], spending: ['insights', 'spending'], categories: ['insights', 'categories'], stores: ['insights', 'stores'], months: ['insights', 'months'],
+    profiles: ['settings', 'profiles'], family: ['settings', 'family'], pro: ['settings', 'pro'], prefs: ['settings', 'prefs'], data: ['settings', 'data'], account: ['settings', 'account'], help: ['settings', 'help'],
+  };
+  const navKey = () => (tab === 'plan' ? planSeg : tab === 'insights' ? insSeg : tab === 'settings' ? setSeg : tab);
+  // what the coach is told about where the person is
+  const NAV_LABEL = { home: 'Home', receipts: 'Receipts', budgets: 'Plan > Budgets', goals: 'Plan > Savings goals', subs: 'Plan > Subscriptions', save: 'Insights > Ways to save', spending: 'Insights > Spending',
+    categories: 'Insights > Categories', stores: 'Insights > Stores & prices', months: 'Insights > Months & tax', profiles: 'Settings > Profiles', family: 'Settings > Family sharing', pro: 'Settings > Pro & invites',
+    prefs: 'Settings > Preferences', data: 'Settings > Your data', account: 'Settings > Account', help: 'Settings > Help & support' };
   function setTab(name) {
-    if (name === 'profiles') name = 'settings';
-    if (['subs', 'budgets', 'goals'].includes(name)) { planSeg = name; name = 'plan'; }
-    if (!['home', 'receipts', 'plan', 'insights', 'settings'].includes(name)) name = 'home';
-    const changed = tab !== name;
-    tab = name; editing = false;
-    if (name !== 'receipts') query = '';
+    if (name === 'plan') name = planSeg;
+    else if (name === 'insights') name = insSeg;
+    else if (name === 'settings') name = setSeg;
+    if (!NAV[name]) name = 'home';
+    const [screen, part] = NAV[name];
+    if (screen === 'plan') planSeg = part; else if (screen === 'insights') insSeg = part; else if (screen === 'settings') setSeg = part;
+    const changed = tab !== screen || name !== lastNav;
+    tab = screen; lastNav = name; editing = false;
+    if (screen !== 'receipts') query = '';
     if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+    closeMenu(false);
     render();
     if (changed) window.scrollTo(0, 0);
   }
-  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+  let lastNav = 'home';
+  document.querySelectorAll('.side [data-nav]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.nav)));
   $('month').addEventListener('change', (e) => { month = e.target.value; render(); });
-  $('open-settings').addEventListener('click', () => setTab('settings'));
-  $('pro-badge').addEventListener('click', () => setTab('settings'));
-  $('pro-badge-side').addEventListener('click', () => setTab('settings'));
+  $('pro-badge').addEventListener('click', () => setTab('pro'));
+  $('pro-badge-side').addEventListener('click', () => setTab('pro'));
+
+  // the sidebar: always there on wide screens, a drawer from the menu button on phones
+  const wideNav = matchMedia('(min-width: 64rem)');
+  function openMenu() {
+    if (wideNav.matches) return;
+    const side = $('side');
+    side.classList.add('open'); $('side-scrim').hidden = false;
+    document.documentElement.classList.add('side-open');
+    $('open-menu').setAttribute('aria-expanded', 'true');
+    for (const el of [document.querySelector('.top'), $('view'), $('open-add')]) if (el) el.inert = true;
+    const cur = side.querySelector('[aria-current="page"]') || side.querySelector('[data-nav]');
+    setTimeout(() => cur && cur.focus(), 30);
+  }
+  function closeMenu(refocus = true) {
+    const side = $('side');
+    if (!side.classList.contains('open')) return;
+    side.classList.remove('open'); $('side-scrim').hidden = true;
+    document.documentElement.classList.remove('side-open');
+    $('open-menu').setAttribute('aria-expanded', 'false');
+    for (const el of [document.querySelector('.top'), $('view'), $('open-add')]) if (el) el.inert = false;
+    if (refocus) $('open-menu').focus();
+  }
+  $('open-menu').addEventListener('click', openMenu);
+  $('side-close').addEventListener('click', () => closeMenu());
+  $('side-scrim').addEventListener('click', () => closeMenu());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('side').classList.contains('open')) closeMenu(); });
+  wideNav.addEventListener('change', () => closeMenu(false));
+  // a row of chips at the top of a screen, to move between its sections without the menu
+  const SUBNAV = {
+    plan: [['budgets', 'Budgets'], ['goals', 'Goals'], ['subs', 'Subscriptions']],
+    insights: [['save', 'Ways to save'], ['spending', 'Spending'], ['categories', 'Categories'], ['stores', 'Stores & prices'], ['months', 'Months & tax']],
+    settings: [['profiles', 'Profiles'], ['family', 'Family'], ['pro', 'Pro & invites'], ['prefs', 'Preferences'], ['data', 'Your data'], ['account', 'Account'], ['help', 'Help']],
+  };
+  function subNav(screen) {
+    const cur = navKey();
+    const row = h('nav', { class: 'subnav', 'aria-label': { plan: 'Plan', insights: 'Insights', settings: 'Settings' }[screen] },
+      SUBNAV[screen].map(([k, label]) => h('button', { type: 'button', class: 'chip', 'aria-current': k === cur ? 'page' : 'false', text: label, onclick: () => setTab(k) })));
+    requestAnimationFrame(() => { const on = row.querySelector('[aria-current="page"]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - 16; });
+    return row;
+  }
   const topBar = document.querySelector('.top');
   const markScrolled = () => topBar.classList.toggle('scrolled', window.scrollY > 4);
   window.addEventListener('scroll', markScrolled, { passive: true }); markScrolled();
@@ -3202,6 +3384,7 @@
     openSheet('sheet-add');
   }
   $('open-add').addEventListener('click', () => openAdd(null));
+  $('open-add-side').addEventListener('click', () => openAdd(null));
   function setPhoto(blob) {
     photo = blob;
     const img = $('preview-img'); if (img.src && img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(blob);
@@ -3421,9 +3604,10 @@
     }
     btn.disabled = false;
   });
+  const DOCS = { terms: 'Terms of Service', privacy: 'Privacy Policy', licenses: 'Open-source licenses' };
   function openDoc(kind) {
-    const k = kind === 'privacy' ? 'privacy' : 'terms';
-    $('doc-title').textContent = k === 'privacy' ? 'Privacy Policy' : 'Terms of Service';
+    const k = DOCS[kind] ? kind : 'terms';
+    $('doc-title').textContent = DOCS[k];
     openSheet('sheet-doc');
     $('doc-frame').src = `${k}.html?embed=1`;
   }
@@ -3452,11 +3636,13 @@
     if (m) authMode = m;
     $('auth-invite').hidden = !invited;
     drawAuthMode(); $('app').hidden = true; $('auth').hidden = false; closeSheets(); window.scrollTo(0, 0);
+    $('help-tour').lastChild.textContent = 'Watch the intro';
   }
   function enterApp() {
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
+    $('help-tour').lastChild.textContent = 'Take the tour';
     loaded = false; loadError = false; month = null; filterProfile = 'all'; whoRestored = false; heroShown = null; profiles = []; purchases = []; taxes = [];
-    budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; showHiddenTips = false; coachLog = []; coachOn = null;
+    budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; insSeg = 'save'; setSeg = 'profiles'; showHiddenTips = false; coachLog = []; coachOn = null; coachWaiting = null;
     fam = null; famErr = false; famLoadedAt = 0; famPromise = null; mfaInfo = null;
     setTab(mode === 'demo' ? 'home' : location.hash.slice(1) || 'home');
     refresh();
@@ -3564,6 +3750,74 @@
     btn.disabled = false;
   });
   $('try-demo').addEventListener('click', () => { seedDemo(); mode = 'demo'; enterApp(); });
+  // on phones the plans sit behind a button, so the sign-in page stays short
+  $('plans-open').addEventListener('click', () => { $('plans-body').replaceChildren($('plans').cloneNode(true)); $('plans-body').firstChild.removeAttribute('id'); openSheet('sheet-plans'); });
+
+  // ---------- INTRO ----------
+  // Four slides before the sign-in page, the first time Tilly opens. Swipe or tap Next; each slide's receipt prints out of the till.
+  const introTrack = $('intro-track'), introSlides = [...introTrack.children], introDots = [...$('intro-dots').children];
+  let introReplay = false, introFrame = 0;
+  const introAt = () => Math.min(introSlides.length - 1, Math.max(0, Math.round(introTrack.scrollLeft / Math.max(1, introTrack.clientWidth))));
+  const introOpen = () => !$('intro').hidden;
+  function drawIntro() {
+    const i = introAt(), last = i === introSlides.length - 1;
+    introSlides.forEach((el, k) => { el.setAttribute('aria-hidden', String(k !== i)); if (k === i) el.classList.add('on'); });
+    introDots.forEach((d, k) => d.setAttribute('aria-current', k === i ? 'step' : 'false'));
+    const had = document.activeElement;
+    $('intro-next').hidden = last;
+    $('intro-cta').hidden = !last || introReplay;
+    $('intro-done').hidden = !last || !introReplay;
+    $('intro-skip').hidden = last;
+    // Next turns into the last slide's buttons: keep the keyboard on the page
+    if (had && (had.hidden || had.closest('[hidden]'))) (last ? (introReplay ? $('intro-done') : $('intro-up')) : $('intro-next')).focus({ preventScroll: true });
+  }
+  function goIntro(i) {
+    const k = Math.min(introSlides.length - 1, Math.max(0, i));
+    introTrack.scrollTo({ left: k * introTrack.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  introTrack.addEventListener('scroll', () => { cancelAnimationFrame(introFrame); introFrame = requestAnimationFrame(drawIntro); }, { passive: true });
+  window.addEventListener('resize', () => { if (introOpen()) introTrack.scrollLeft = introAt() * introTrack.clientWidth; });
+  function openIntro(replay) {
+    introReplay = !!replay;
+    closeSheets();
+    introSlides.forEach((el) => el.classList.remove('on'));
+    $('intro').hidden = false;
+    document.documentElement.classList.add('intro-open');
+    for (const el of [$('auth'), $('app')]) el.inert = true;
+    introTrack.scrollLeft = 0;
+    drawIntro();
+    $('intro-next').focus({ preventScroll: true });
+  }
+  function closeIntro() {
+    $('intro').hidden = true;
+    document.documentElement.classList.remove('intro-open');
+    for (const el of [$('auth'), $('app')]) el.inert = false;
+    ls.set('tilly-intro', 'done');
+  }
+  // first launch only: not for someone who has signed in on this device before
+  function maybeIntro() {
+    if (ls.get('tilly-intro') || ls.get('tilly-returning')) return false;
+    openIntro(false);
+    return true;
+  }
+  $('intro-next').addEventListener('click', () => goIntro(introAt() + 1));
+  introDots.forEach((d, k) => d.addEventListener('click', () => goIntro(k)));
+  $('intro-skip').addEventListener('click', () => closeIntro());
+  $('intro-done').addEventListener('click', () => closeIntro());
+  $('intro-up').addEventListener('click', () => { closeIntro(); showAuth('up'); $('email').focus(); });
+  $('intro-in').addEventListener('click', () => { closeIntro(); showAuth('in'); $('email').focus(); });
+  $('intro-demo').addEventListener('click', () => { closeIntro(); seedDemo(); mode = 'demo'; enterApp(); });
+  document.addEventListener('keydown', (e) => {
+    if (!introOpen()) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'ArrowRight' && !e.altKey) { stop(); goIntro(introAt() + 1); }
+    else if (e.key === 'ArrowLeft' && !e.altKey) { stop(); goIntro(introAt() - 1); }
+    else if (e.key === 'Escape') { stop(); closeIntro(); }
+    else if (e.key === 'Tab') {
+      const f = [...$('intro').querySelectorAll('button')].filter((b) => !b.closest('[hidden]') && b.offsetWidth), i = f.indexOf(document.activeElement);
+      if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
+    }
+  }, true);
   $('demo-signup').addEventListener('click', () => leaveDemo(true));
   function leaveDemo(signup) { mode = null; showAuth(signup ? 'up' : null); if (signup) $('email').focus(); }
   let signOutArmed = false;
@@ -3586,6 +3840,9 @@
     AppPlugin.addListener('backButton', () => {
       if (!$('tour').hidden) { endTour(false); return; }
       if (openSheetEls().length) { closeTop(); return; }
+      if (introOpen()) { closeIntro(); return; }
+      if ($('side').classList.contains('open')) { closeMenu(); return; }
+      if (popEl) { closePop(); return; }
       if (!$('app').hidden && tab !== 'home') { setTab('home'); return; }
       AppPlugin.exitApp();
     }).catch(() => {});
@@ -3665,6 +3922,7 @@
     else {
       showAuth();
       if (fromResetLink) { $('auth-err').textContent = 'That reset link has expired or was already used. Request a new one.'; }
+      else maybeIntro();
     }
     // back from Stripe Checkout
     const proParam = new URLSearchParams(location.search).get('pro');
