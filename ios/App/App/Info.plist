@@ -75,10 +75,10 @@
 			</array>
 		</dict>
 	</array>
-	<key>UIUserInterfaceStyle</key>
-	<string>Dark</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Tilly uses Face ID to unlock the app when you turn on the app lock.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Tilly uses the camera to scan your receipts.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

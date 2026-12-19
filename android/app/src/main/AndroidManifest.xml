@@ -46,4 +46,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the app lock: fingerprint or face unlock -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

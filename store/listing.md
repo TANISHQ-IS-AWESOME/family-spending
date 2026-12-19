@@ -14,8 +14,15 @@ Snap a receipt and Tilly reads the items and prices for you, right on your phone
 
 SEE WHERE IT GOES
 • Totals by person, category, store, day and month, with tax kept separate
+• Your month and year in review, with a card to share
 • A monthly report you can print or share
-• Subscriptions added on their renewal dates, so nothing sneaks by
+• Subscriptions added on their renewal dates, with a heads-up before they renew
+
+NEVER MISS A RETURN
+• Return-by and warranty dates on any receipt, read off the receipt when it prints its policy
+• Reminders before a return window closes or a warranty ends
+• Notes, tags like Work or Tax-deductible, and the receipt photo, kept on your phone
+• Split a receipt item by item, with tax shared out fairly
 
 FIND WAYS TO SAVE
 • Tilly looks at your own receipts for fees, categories running high and stores that charge more for the same thing
@@ -24,6 +31,7 @@ FIND WAYS TO SAVE
 STAY ON BUDGET
 • A monthly budget with a daily spending allowance
 • Savings goals with a plan for each month
+• No-spend streaks, 15 badges to earn, and Worth it? to see what you'd buy again
 
 SHARE WITH YOUR FAMILY
 • One set of profiles and receipts for the whole family, each on their own account
@@ -34,9 +42,11 @@ HELP WHEN YOU NEED IT
 • A short intro and a one-minute tour when you start, and a menu with a page for everything
 
 PRIVATE BY DESIGN
-• Receipt photos are read on your device and never uploaded
+• Receipt photos are read on your device and never uploaded, even the ones you keep
+• Lock the app with Face ID, Touch ID or your fingerprint
 • Your account only ever sees its own data
 • No ads, no tracking, no selling your data
+• Light or dark, your choice
 
 TILLY PRO
 Get the price tracker, the cheaper-store finder and price-rise alerts, budgets for every category and person, unlimited profiles and savings goals, monthly PDF reports and Pro colors. Pro is $2.99 a month or $24.99 a year in the US. Invite friends and you both get a month free.
@@ -46,10 +56,10 @@ Terms of Use (EULA): https://tanishq-is-awesome.github.io/family-spending/terms.
 Privacy Policy: https://tanishq-is-awesome.github.io/family-spending/privacy.html
 
 ## Keywords (App Store) [100]
-receipts,budget,expense,spending,family,scanner,grocery,savings,money,tracker,split,household
+receipts,budget,expense,spending,family,scanner,grocery,savings,money,tracker,split,warranty
 
 ## Promotional text (App Store) [170]
-New: a menu with a page for everything, shorter screens and a quick intro. Plus family sharing, so everyone in your home sees the same receipts.
+New: return and warranty reminders, split receipts, your year in review, badges, light mode and a Face ID lock. Plus family sharing for your whole home.
 
 ## Category
 - App Store: Finance (secondary: Productivity)
@@ -73,10 +83,11 @@ Tilly collects only what it needs to run your account. Nothing is used for track
 | Email address | Yes | Yes | App functionality (sign-in, password reset), customer support | No |
 | User ID | Yes | Yes | App functionality | No |
 | Purchase history (Pro subscription status) | Yes | Yes | App functionality | Only if you buy Pro |
-| Financial info: receipts, items, prices, budgets you enter | Yes ("Other financial info") | Yes | App functionality | Yes, you choose what to add |
+| Financial info: receipts, items, prices, budgets, and the notes, tags, return and warranty dates and worth-it marks you add | Yes ("Other financial info") | Yes | App functionality | Yes, you choose what to add |
 | Customer support messages | Yes | Yes | Customer support | Yes |
 | Tilly Coach messages ("Other user content"), and the spending summary if the person turns it on ("Other financial info") | Yes, only after the person allows AI answers: sent to Anthropic to write the reply, not stored by Tilly. Anthropic deletes API data within 30 days | Not linked when they reach Anthropic (no name, email or account ID is sent) | App functionality | Yes: the coach asks first, and it can be turned off in Settings > Your data |
-| Photos | No: receipt photos are read on the device and never leave it | | | |
+| Photos | No: receipt photos are read on the device and never leave it. Photos a person keeps with a receipt are stored only on that device (not collected) | | | |
+| Face or fingerprint data | No: the phone checks Face ID, Touch ID or a fingerprint and tells Tilly only whether it matched | | | |
 | Location, contacts, browsing history, identifiers for ads, analytics | No | | | |
 
 - Data is encrypted in transit (HTTPS).
@@ -89,6 +100,8 @@ Tilly needs an account. Create a review account in the app before you submit (fo
 Tilly Coach (the chat button at the top) can use Claude, an AI model from Anthropic, to answer questions. Before anything is sent, the coach shows a permission screen that says what is sent (the questions typed in the chat, plus a spending summary only if the person turns that on), that it goes to Anthropic, and that nothing is sent without permission (guideline 5.1.2(i)). "No thanks" keeps the coach on a built-in guide that sends nothing. The choice can be changed any time in Settings > Your data. To see the permission screen again, sign in with a fresh review account or reinstall the app.
 
 The app opens with a short intro the first time. Everything else is in the menu (top left): Plan, Insights and Settings each have a page per section. Account deletion is in Settings > Account.
+
+New in 2.8, all optional: return and warranty dates, notes, tags and a kept photo on each receipt (tap a receipt, then Details), splitting a receipt between profiles (needs 2 profiles; Split between people in the add screen), a month and year in review (Insights > Months & tax), streaks and badges, a light theme (Settings > Preferences), reminders before renewals, returns and warranty ends (local notifications, Settings > Preferences), and an app lock (Settings > Account > Face ID lock, off by default; it uses the system Face ID prompt, and NSFaceIDUsageDescription explains why). The rating prompt uses the system API (SKStoreReviewController), only after 8 receipts and 3 days of use and at most once every 120 days.
 
 Pro is sold with in-app purchase (tilly_pro_monthly and tilly_pro_yearly). Restore purchases is on the Pro screen. Pro bought on the website also works in the app, because it belongs to the Tilly account.
 

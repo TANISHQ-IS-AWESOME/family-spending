@@ -19,8 +19,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
-<script src="boot.js?v=202612181500"></script>
-<link rel="stylesheet" href="app.css?v=202612181500">
+<script src="boot.js?v=202612190830"></script>
+<link rel="stylesheet" href="app.css?v=202612190830">
 </head>
 <body>
 
@@ -110,6 +110,35 @@
     </section>
   </div>
 </section>
+
+<!-- ============ MONTH AND YEAR IN REVIEW ============ -->
+<section class="story" id="story" hidden role="dialog" aria-modal="true" aria-labelledby="story-label">
+  <div class="story-card">
+    <div class="story-bars" id="story-bars" aria-hidden="true"></div>
+    <div class="story-top"><span class="story-label" id="story-label"></span><button class="x story-x" id="story-close" type="button" aria-label="Close">×</button></div>
+    <div class="story-stage" id="story-stage" aria-live="polite"></div>
+    <button class="story-tap prev" id="story-prev" type="button" aria-label="Previous"></button>
+    <button class="story-tap next" id="story-next" type="button" aria-label="Next"></button>
+  </div>
+</section>
+
+<!-- ============ APP LOCK (Face ID or fingerprint, phone apps) ============ -->
+<section class="lock" id="lock" hidden role="dialog" aria-modal="true" aria-labelledby="lock-title">
+  <div class="lock-inner">
+    <span class="mark lock-mark" aria-hidden="true"></span>
+    <h2 id="lock-title">Tilly is locked</h2>
+    <button class="btn primary" type="button" id="lock-go"><span data-ic="lock"></span>Unlock</button>
+    <p class="status" id="lock-msg" aria-live="polite"></p>
+    <button class="text-btn" type="button" id="lock-out">Sign out instead</button>
+  </div>
+</section>
+
+<!-- ============ A NEW BADGE ============ -->
+<div class="stamp" id="stamp" hidden role="status">
+  <span class="stamp-ic" aria-hidden="true"></span>
+  <span class="stamp-txt"><small>New badge</small><b id="stamp-name"></b></span>
+  <button class="link" type="button" id="stamp-see">See badges</button>
+</div>
 
 <!-- ============ INTRO (the first time Tilly opens) ============ -->
 <section class="intro" id="intro" hidden role="dialog" aria-modal="true" aria-labelledby="intro-label">
@@ -233,6 +262,7 @@
       <div class="side-group">
         <button type="button" data-nav="home"><span data-ic="home"></span><span>Home</span></button>
         <button type="button" data-nav="receipts"><span data-ic="receipt"></span><span>Receipts</span></button>
+        <button type="button" data-nav="returns"><span data-ic="calendar"></span><span>Returns &amp; warranties</span></button>
       </div>
       <p class="side-label" id="side-plan">Plan</p>
       <div class="side-group" role="group" aria-labelledby="side-plan">
@@ -247,6 +277,7 @@
         <button type="button" data-nav="categories"><span data-ic="tag"></span><span>Categories</span></button>
         <button type="button" data-nav="stores"><span data-ic="store"></span><span>Stores &amp; prices</span></button>
         <button type="button" data-nav="months"><span data-ic="calendar"></span><span>Months &amp; tax</span></button>
+        <button type="button" data-nav="badges"><span data-ic="flame"></span><span>Streaks &amp; badges</span></button>
       </div>
       <p class="side-label" id="side-set">Settings</p>
       <div class="side-group" role="group" aria-labelledby="side-set">
@@ -284,6 +315,7 @@
         <div class="preview-side">
           <button class="btn primary" id="scan">Scan receipt</button>
           <p class="status" id="scan-status" aria-live="polite"></p>
+          <label class="keep-photo"><input type="checkbox" id="keep-photo" checked> Keep this photo with the receipt, on this device only</label>
         </div>
       </div>
       <button class="text-btn" id="type-instead">Or type the items yourself</button>
@@ -295,9 +327,11 @@
         <label class="field" for="r-date">Date<input class="input" id="r-date" type="date"></label>
       </div>
       <div class="lines" id="lines"></div>
-      <button class="text-btn" id="add-line">+ Add a line</button>
+      <div class="line-tools"><button class="text-btn" id="add-line">+ Add a line</button><button class="text-btn" id="split-toggle" type="button" aria-pressed="false" hidden>Split between people</button></div>
+      <p class="fine left split-note" id="split-note" hidden>Pick who each item is for. Tax is shared out by what each person's items cost.</p>
       <label class="field narrow" for="r-tax">Tax<input class="input mono" id="r-tax" type="number" step="0.01" min="0" inputmode="decimal" value="0"></label>
       <div class="sumbox" id="sum"></div>
+      <details class="add-more" id="add-more"><summary>Return date, warranty, note and tags</summary><div id="add-more-body"></div></details>
       <button class="btn primary" id="save" disabled>Add receipt</button>
       <p class="status" id="save-status" aria-live="polite"></p>
     </div>
@@ -550,6 +584,8 @@
 
 <!-- ============ TERMS / PRIVACY VIEWER ============ -->
 <div class="sheet-bg" id="sheet-plans" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="plans-sheet-title"><div class="sheet-head"><h2 id="plans-sheet-title">Free and Pro</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div id="plans-body"></div></div></div>
+<div class="sheet-bg" id="sheet-receipt" hidden><div class="sheet rd-sheet" role="dialog" aria-modal="true" aria-labelledby="rd-title"><div class="sheet-head"><h2 id="rd-title">Receipt</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div class="rd-body" id="rd-body"></div></div></div>
+<div class="sheet-bg" id="sheet-photo" hidden><div class="sheet photo-sheet" role="dialog" aria-modal="true" aria-labelledby="photo-title"><div class="sheet-head"><h2 id="photo-title">Receipt photo</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div class="photo-scroll"><img id="photo-full" alt="Receipt photo"></div></div></div>
 <div class="sheet-bg" id="sheet-detail" hidden>
   <div class="sheet detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detail-title">
     <div class="sheet-head"><h2 id="detail-title"></h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
@@ -567,12 +603,13 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.7</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.8</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="menu"></span><div><strong>A menu for everything</strong><span>Tap the menu button at the top left to get to any page. Plan, Insights and Settings now have a page for each part, so nothing is buried at the bottom of a long screen.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="info"></span><div><strong>Shorter pages</strong><span>Explanations sit behind the small i buttons, ways to save open when you tap them, and a long list of receipts folds up.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="shield"></span><div><strong>You choose about AI</strong><span>Tilly Coach now asks before it uses AI. Without your OK it answers from the built-in guide and sends nothing. Change it any time in Settings, then Your data.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="camera"></span><div><strong>A much better scanner</strong><span>Scanning finds the receipt in your photo, straightens curled and crumpled receipts, and reads the store, date, items, tax and total far more reliably.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="calendar"></span><div><strong>Returns and warranties</strong><span>Give a receipt a return-by date and a warranty, or let Tilly read the return policy off it. A new page lists them all, soonest first, and the phone app reminds you before a window closes.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="family"></span><div><strong>Split a receipt</strong><span>Pick who each item is for. Tax is shared out by what each person's items cost, and each tab shows just their part.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="tag"></span><div><strong>Notes, tags and photos</strong><span>Add a note and tags like Work or Gift, and keep the photo with the receipt, on your device only. Search finds them all. Scans Tilly isn't sure about go on a to-check list.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="spark"></span><div><strong>Your year in review</strong><span>A quick story of your month or year in receipts, with a card to share. Plus no-spend streaks, 15 badges to earn, and Worth it? to see what you'd buy again.</span></div></li>
+      <li><span class="hl-ic" style="--c:var(--good)" data-ic="lock"></span><div><strong>Light mode and an app lock</strong><span>Pick Light, Dark or Auto in Preferences. On phones, lock Tilly with Face ID or your fingerprint, and get a heads-up before subscriptions renew.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
@@ -731,10 +768,10 @@
 </div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202612181500"></script>
-<script src="vendor/qrcode.js?v=202612181500"></script>
-<script src="vendor/supabase.js?v=202612181500"></script>
-<script src="scan.js?v=202612181500"></script>
-<script src="app.js?v=202612181500"></script>
+<script src="vendor/capacitor.js?v=202612190830"></script>
+<script src="vendor/qrcode.js?v=202612190830"></script>
+<script src="vendor/supabase.js?v=202612190830"></script>
+<script src="scan.js?v=202612190830"></script>
+<script src="app.js?v=202612190830"></script>
 </body>
 </html>

@@ -8,9 +8,10 @@
 <meta name="theme-color" content="#121216">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');}catch(e){}</script>
+<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
 <style>
 :root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
+:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
 main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
@@ -35,7 +36,7 @@ a { color: var(--accent); }
 <main>
   <div class="top"><a class="brand" href="./">Tilly</a><a href="./">Back to Tilly</a></div>
   <h1>Terms of Service</h1>
-  <p class="updated">Last updated: December 18, 2026</p>
+  <p class="updated">Last updated: December 19, 2026</p>
   <div class="box">
   <p>These Terms of Service ("Terms") are an agreement between you and Tilly ("Tilly," "we," "us") about your use of the Tilly website and apps (together, the "Service"). By creating an account or using the Service, you agree to these Terms and to our <a href="privacy.html">Privacy Policy</a>. If you don't agree, please don't use the Service.</p>
 
@@ -61,7 +62,7 @@ a { color: var(--accent); }
     <li>"Your content" means the receipts, items, prices, profiles, subscriptions, budgets, goals and anything else you add to Tilly. You own it.</li>
     <li>You give us permission to store, copy, process and show your content only as needed to run the Service for you, for example to sync it between your devices and to work out your totals, insights and tips. We don't sell your content.</li>
     <li>You are responsible for your content and for having the right to add it, for example receipts that belong to other people in your household.</li>
-    <li>Receipt photos are read on your device and are not uploaded to us. See the <a href="privacy.html">Privacy Policy</a>.</li>
+    <li>Receipt photos are read on your device and are not uploaded to us. Photos you choose to keep are saved only on that device, so they aren't backed up: if you lose the device, delete the app or clear your browser's data, they're gone. Keep the original receipt for anything that matters, like a return or a warranty claim. See the <a href="privacy.html">Privacy Policy</a>.</li>
     <li>Tilly Coach asks before it uses AI. If you allow AI answers, what you type in the coach, and a summary of your spending if you turn that on, is sent to Anthropic to write replies, as the <a href="privacy.html">Privacy Policy</a> explains. You can turn this off in Settings, then Your data.</li>
     <li>If you make or join a family, everyone in it can see, change and delete the family's profiles, receipts, subscriptions, budgets and goals. Only share your family code with people you trust. The person who made a family can remove people from it and make a new code.</li>
   </ul>
@@ -95,7 +96,7 @@ a { color: var(--accent); }
   <p>Tilly helps you organize and understand your spending. Totals, insights, budgets, savings tips, estimated savings and Tilly Coach's answers are for your information only. They are based on the data you enter and on simple assumptions, and they can be incomplete or wrong. Tilly is not a bank, financial advisor, tax advisor or accountant, and nothing in the Service is financial, tax, legal or investment advice. Make your own decisions, and talk to a qualified professional if you need advice.</p>
 
   <h2>7. Accuracy</h2>
-  <p>Receipt scanning, automatic categories, currency conversion and calculations can make mistakes. Tilly Coach's answers, whether written by AI or taken from the built-in guide, can be wrong, incomplete or out of date. Exchange rates come from third-party services and may be out of date. Store and price comparisons use only the receipts you added, so they may not match today's prices or compare identical products. Always check numbers that matter to you.</p>
+  <p>Receipt scanning, automatic categories, currency conversion and calculations can make mistakes. Tilly Coach's answers, whether written by AI or taken from the built-in guide, can be wrong, incomplete or out of date. Exchange rates come from third-party services and may be out of date. Store and price comparisons use only the receipts you added, so they may not match today's prices or compare identical products. Return-by and warranty dates are the ones you pick or the ones Tilly read off a receipt, and reminders depend on your phone's notification settings, so they can be wrong or not arrive. The store's own return policy and the warranty's terms are what count. Always check numbers and dates that matter to you.</p>
 
   <h2>8. Other companies' services</h2>
   <p>Tilly relies on other companies to work, including Supabase (accounts, data storage and server functions), GitHub Pages (website hosting), Stripe (payments, if you subscribe), Anthropic (the AI behind Tilly Coach), Google Fonts (fonts on the website) and public exchange-rate services. Their own terms and privacy policies apply to their services, and we're not responsible for services we don't control. Tilly also includes open-source software, which is covered by its own licenses, listed on the <a href="licenses.html">Open-source licenses</a> page.</p>

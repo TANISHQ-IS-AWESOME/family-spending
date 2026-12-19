@@ -6,12 +6,15 @@
   "ios": {
     "contentInset": "never",
     "includePlugins": [
+      "@capacitor-community/in-app-review",
       "@capacitor/app",
       "@capacitor/browser",
       "@capacitor/camera",
+      "@capacitor/haptics",
       "@capacitor/local-notifications",
       "@capacitor/network",
       "@capacitor/share",
+      "@capgo/capacitor-native-biometric",
       "@capgo/native-purchases"
     ]
   },

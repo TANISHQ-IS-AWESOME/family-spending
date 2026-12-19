@@ -1,3 +1,12 @@
+## Tilly 2.8
+
+- **Returns and warranties.** Give any receipt a return-by date (14, 30 or 90 days, or a date) and a warranty, or let Tilly read the return policy off the receipt when you scan it. A new Returns & warranties page lists them all, soonest first, and the phone app reminds you 3 days and 1 day before a return window closes and before a warranty ends.
+- **Split a receipt.** With two or more profiles, pick who each item on a receipt is for. Tax is shared out by what each person's items cost, and each person's tab shows only their part.
+- **Notes, tags and photos.** Add a note and tags like Work, Gift, Tax-deductible or Reimbursable, and find them from search. Keep the photo with the receipt, saved on your device only. Scans Tilly isn't sure about, like a total that doesn't add up, go on a to-check list.
+- **Your month and year in review.** A quick story of your spending, with your top category, your regular store, your biggest receipt and more, and a card to share.
+- **Streaks, badges and Worth it?** Count your no-spend days, earn 15 badges, and mark what was worth it and what you regret.
+- **Light mode, an app lock and reminders.** Pick Light, Dark or Auto. In the phone apps, lock Tilly with Face ID, Touch ID or your fingerprint, and get a heads-up before subscriptions renew.
+
 ## Tilly 2.7
 
 - **A menu for everything.** Tap the menu button at the top left to get to any page. Plan, Insights and Settings now have a page for each part, so nothing is buried at the bottom of a long screen. On a computer, the menu is a sidebar.

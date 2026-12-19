@@ -4,7 +4,7 @@ Keep every receipt, see who spent what, and find ways to save. Scan a receipt, p
 
 - **Web app:** served by GitHub Pages straight from this folder (`index.html`, `app.css`, `app.js`, `scan.js`, `vendor/`).
 - **Phone app:** the same files, packaged with [Capacitor](https://capacitorjs.com) in `android/` and `ios/`.
-- **Data:** Supabase. Tables `sp_profiles`, `sp_purchases`, `sp_taxes`, `sp_subscriptions`, `sp_budgets` and `sp_goals` are protected by row-level security, so each account only reads and writes its own rows. The `account` edge function handles sign-up, recovery codes and account deletion. Edge function sources are in `supabase/functions/`.
+- **Data:** Supabase. Tables `sp_profiles`, `sp_purchases`, `sp_taxes`, `sp_receipts` (a receipt's note, tags, return-by and warranty dates and to-check flag, keyed by the receipt id that its items and tax share), `sp_subscriptions`, `sp_budgets` and `sp_goals` are protected by row-level security, so each account only reads and writes its own rows. The `account` edge function handles sign-up, recovery codes and account deletion. Edge function sources are in `supabase/functions/`.
 - **Legal:** `terms.html`, `privacy.html` (with account deletion steps at `#delete-account`) and `licenses.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money. `licenses.html` is generated from `node_modules` by `npm run licenses`: run it after changing a library.
 - **Keeping the free database awake:** a free Supabase project pauses after about a week without activity. `.github/workflows/keepalive.yml` calls `sp_ping()` twice a day so it never does. GitHub turns scheduled workflows off in a repository with no commits for 60 days (it emails first): push anything, or run the workflow by hand from the Actions tab, to keep it going.
 - **Offline:** each device keeps a copy of the account's data, and changes made offline sync when the connection is back.
@@ -36,13 +36,27 @@ If you update a library in `package.json`, run `npm run vendor` to refresh `vend
 3. measures the height of the printed text from those gaps, cuts the receipt out of the full-size photo and scales it so the text is about 40 pixels tall;
 4. straightens curled receipts band by band, and evens out shadows.
 
-The parser then works out the store (from the name and words like "Your Neighborhood Market" or "VIC savings"), the date, the items with their discounts and weights, the tax and the total, and checks them against each other (items + tax = total) to drop stray lines.
+The parser then works out the store (from the name and words like "Your Neighborhood Market" or "VIC savings"), the date, the items with their discounts and weights, the tax and the total, and checks them against each other (items + tax = total) to drop stray lines. It also reads a printed return policy ("Return by 01/10/2027", "Returns within 90 days") and fills in the return-by date.
+
+If the total doesn't match the items and tax, or no date or store was found, the receipt is saved with a to-check note and shows up under To check on the Receipts page.
+
+## Receipt details
+
+- **Return and warranty dates, notes and tags** live in `sp_receipts`, one row per receipt. The Returns & warranties page lists them, and the phone apps remind people before a window closes.
+- **Photos** a person keeps are stored in the browser's or app's IndexedDB (`tilly-photos`), keyed by account and receipt. They are never uploaded, aren't in exports and aren't shared with a family. Deleting the account removes them from that device.
+- **Split receipts:** each item row carries its own `profile_id`, and tax is saved as one row per person, shared out by what their items cost.
+- **Worth it or regret** is the `feel` column on `sp_purchases` (1 or -1).
+- **Streaks, badges and the month and year in review** are worked out in the app from the receipts. Which badges someone has seen is kept on the device.
 
 ## Phone-only features
 
 - **Camera:** native camera. On Android, Google's document scanner finds the receipt's edges and flattens it first.
 - **Monthly reminder:** a local notification on the 1st at 9 AM with last month's total (Settings → Notifications).
-- **Back button:** Android's back button closes sheets and returns to Home.
+- **Renewal, return and warranty reminders:** local notifications at 9 AM, 1 or 3 days before a subscription renews, 3 days and 1 day before a return window closes, and 30 and 7 days before a warranty ends (up to 48 at a time). Signing out cancels them.
+- **App lock:** Face ID, Touch ID or a fingerprint (`@capgo/capacitor-native-biometric`). The app switcher shows a lock screen, and coming back within a minute doesn't ask again.
+- **Haptics and ratings:** a light tap when a receipt is saved or a badge is earned (`@capacitor/haptics`). After 8 receipts and 3 days, at most every 120 days, Tilly asks the store to show its rating popup (`@capacitor-community/in-app-review`). Help → Rate Tilly opens the store page instead: set `APP_STORE_ID` in `app.js` once the App Store listing exists to show it on iPhone.
+- **Status bar:** switches between light and dark icons with the theme (Capacitor's System Bars).
+- **Back button:** Android's back button closes sheets and the year in review, and returns to Home.
 
 ## Tilly Pro
 

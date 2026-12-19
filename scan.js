@@ -594,6 +594,21 @@ window.Scan = (() => {
     return all.length ? all[0].k : null;
   }
 
+  // A return deadline printed on the receipt: "RETURN BY 01/15/2027", or "returns within 90 days".
+  function findReturn(lines) {
+    const t = lines.join('\n').toUpperCase().replace(/[\dOIL|]{1,2}[/\-.][\dOIL|]{1,2}[/\-.][\dOIL|]{2,4}/g, (m) => m.replace(/O/g, '0').replace(/[IL|]/g, '1'));
+    const pad = (n) => String(n).padStart(2, '0');
+    let m = t.match(/RETURN[A-Z]*\s*(?:BY|BEFORE|UNTIL|THROUGH|DATE|DEADLINE|ELIGIBLE (?:THROUGH|UNTIL|BY))\s*[:#.\-]?\s*(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4}|\d{2})(?!\d)/);
+    if (m) {
+      let y = +m[3]; if (y < 100) y += 2000;
+      const mo = +m[1], d = +m[2], dt = new Date(y, mo - 1, d, 12);
+      if (mo >= 1 && mo <= 12 && dt.getMonth() === mo - 1) return { returnBy: `${y}-${pad(mo)}-${pad(d)}` };
+    }
+    m = t.match(/(?:RETURN|REFUND|EXCHANGE)[\s\S]{0,80}?WITHIN\s+(\d{1,3})\s*DAYS/) || t.match(/WITHIN\s+(\d{1,3})\s*DAYS[^\n]{0,60}?(?:RETURN|REFUND|EXCHANGE)/) || t.match(/\b(\d{1,3})[\- ]DAY\s+(?:RETURN|REFUND|MONEY[\- ]BACK|EXCHANGE)/);
+    if (m) { const n = +m[1]; if (n >= 7 && n <= 365) return { returnDays: n }; }
+    return {};
+  }
+
   // opts.lines: Tesseract's words, [[{t, c, x0, y0, x1, y1}, ...], ...] one list per line
   function parseReceipt(text, opts = {}) {
     const raw = opts.lines && opts.lines.length ? cleanWords(opts.lines) : String(text || '').split('\n');
@@ -711,7 +726,7 @@ window.Scan = (() => {
       item: m.weight ? `${m.item} (${m.weight} lb)` : m.n > 1 ? `${m.item} ×${m.n}` : m.item,
       price: m.price,
     }));
-    return { store: findStore(lines), date: findDate(lines.join('\n'), opts.today), items: out, tax: r2(tax), total };
+    return { store: findStore(lines), date: findDate(lines.join('\n'), opts.today), items: out, tax: r2(tax), total, ...findReturn(lines) };
   }
 
   // Tesseract's result -> [[{t, c, x0, y0, x1, y1}]] one list of words per line

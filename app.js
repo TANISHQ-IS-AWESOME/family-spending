@@ -8,7 +8,7 @@
   const APPSTORE_FN = SUPABASE_URL + '/functions/v1/appstore';
   const PLAYSTORE_FN = SUPABASE_URL + '/functions/v1/playstore';
   const COACH_FN = SUPABASE_URL + '/functions/v1/coach';
-  const APP_VERSION = '2.7';
+  const APP_VERSION = '2.8';
   // Pro prices. Stripe charges them in US dollars once card payments are switched on.
   const PRO_PRICE = { month: 2.99, year: 24.99 };
   const FREE_PROFILES = 3, FREE_GOALS = 1;
@@ -96,6 +96,8 @@
     chev: '<path d="M9 6l6 6-6 6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    thumbdown: '<path d="M17 4h3v10h-3z"/><path d="M17 14l-4.5 6.5a1.6 1.6 0 0 1-2.9-1.2l.9-4.3H5.6a2 2 0 0 1-2-2.4l1.3-6A2 2 0 0 1 6.9 5H17"/>',
+    flame: '<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 2.6-5.2 3.4-8.4 1.9 1.5 2.7 3.3 2.6 5.1 1.2-.6 2-1.8 2.2-3.3C16.6 10.6 18 13 18 15.4 18 18.6 15.6 21 12 21z"/>',
     flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     dots: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
   };
@@ -214,6 +216,8 @@
   // ---------- state ----------
   let sb = null, session = null, mode = null; // mode: 'remote' | 'demo'
   let profiles = [], purchases = [], taxes = [], subscriptions = [], budgets = [], goals = [], ent = null, loaded = false, loadError = false, imported = true, recoveryAt = null;
+  // details that belong to a whole receipt (sp_receipts): note, tags, return-by and warranty dates, and why a scan needs checking
+  let rmeta = [];
   let payments = null, demoPro = true, planSeg = 'budgets', insSeg = 'save', setSeg = 'profiles', editingSlip = null, showHiddenTips = false;
   let offline = false, syncing = false, pendingCount = 0;
   let tab = 'home', month = null, filterProfile = 'all', whoRestored = false, query = '', editing = false, storeSort = 'high', heroShown = null;
@@ -260,7 +264,7 @@
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (crypto.getRandomValues(new Uint8Array(1))[0] % 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
   const isNetErr = (e) => !navigator.onLine || /fetch|network|load failed|timed? ?out|offline/i.test(String((e && (e.message || e.details)) || e));
   const outbox = () => readJSON(keyFor('outbox'), []);
-  const TABLES = { sp_profiles: 'profiles', sp_purchases: 'purchases', sp_taxes: 'taxes', sp_subscriptions: 'subscriptions', sp_budgets: 'budgets', sp_goals: 'goals' };
+  const TABLES = { sp_profiles: 'profiles', sp_purchases: 'purchases', sp_taxes: 'taxes', sp_subscriptions: 'subscriptions', sp_budgets: 'budgets', sp_goals: 'goals', sp_receipts: 'receipts' };
   function applyOp(d, op) {
     const t = TABLES[op.table];
     d[t] = d[t] || [];
@@ -292,7 +296,7 @@
     } finally { syncing = false; drawOffline(); }
   }
   async function mutate(...ops) {
-    const d = readJSON(keyFor('cache'), null) || { profiles, purchases, taxes, subscriptions, budgets, goals, ent, imported, recoveryAt };
+    const d = readJSON(keyFor('cache'), null) || { profiles, purchases, taxes, subscriptions, budgets, goals, receipts: rmeta, ent, imported, recoveryAt };
     for (const op of ops) applyOp(d, op);
     writeJSON(keyFor('cache'), d);
     writeJSON(keyFor('outbox'), outbox().concat(ops));
@@ -304,16 +308,17 @@
       await flush();
       try {
         if (session && session.offlineOnly) throw new Error('offline');
-        const [pf, pu, tx, im, rc, su, bu, go, en] = await Promise.all([
+        const [pf, pu, tx, im, rc, su, bu, go, en, rd] = await Promise.all([
           fetchAll('sp_profiles', 'id, name, color, created_at'),
-          fetchAll('sp_purchases', 'id, profile_id, date, store, item, price, category, receipt'),
-          fetchAll('sp_taxes', 'id, profile_id, date, store, tax'),
+          fetchAll('sp_purchases', 'id, profile_id, date, store, item, price, category, receipt, feel'),
+          fetchAll('sp_taxes', 'id, profile_id, date, store, tax, receipt'),
           sb.from('sp_imports').select('user_id').maybeSingle(),
           sb.from('sp_recovery').select('created_at').maybeSingle(),
           fetchAll('sp_subscriptions', 'id, profile_id, name, amount, cadence, start_date, category, active, charged_through, created_at').catch(() => null),
           fetchAll('sp_budgets', 'id, scope, target, amount, created_at').catch(() => null),
           fetchAll('sp_goals', 'id, name, target, saved, due, color, created_at').catch(() => null),
           sb.from('sp_entitlements').select('status, source, plan, current_period_end, cancel_at_period_end, trial_used').maybeSingle(),
+          fetchAll('sp_receipts', 'id, receipt, note, tags, return_by, warranty_until, needs_check, created_at').catch(() => null),
         ]);
         const prev = readJSON(keyFor('cache'), {}) || {};
         const d = {
@@ -325,6 +330,7 @@
           recoveryAt: rc && !rc.error ? (rc.data ? rc.data.created_at : null) : prev.recoveryAt || null,
           budgets: bu ? bu.map((x) => ({ ...x, amount: Number(x.amount) })) : prev.budgets || [],
           goals: go ? go.map((x) => ({ ...x, target: Number(x.target), saved: Number(x.saved) })).sort((a, b) => a.created_at.localeCompare(b.created_at)) : prev.goals || [],
+          receipts: rd ? rd.map((x) => ({ ...x, tags: x.tags || [] })) : prev.receipts || [],
           ent: en && !en.error ? en.data || null : prev.ent || null,
         };
         for (const op of outbox()) applyOp(d, op); // changes still on their way
@@ -341,11 +347,14 @@
     async updateProfile(id, name, color) { await mutate({ kind: 'update', table: 'sp_profiles', id, patch: { name, color } }); },
     async deleteProfile(id) { await mutate({ kind: 'delete', table: 'sp_profiles', id }); },
     async addReceipt(rec) { await mutate(...receiptOps(rec)); },
-    async replaceReceipt(old, rec) { await mutate(...dropOps(old), ...receiptOps(rec)); },
-    async deleteReceipt(old) { await mutate(...dropOps(old)); },
+    async replaceReceipt(old, rec) { await mutate(...dropOps(old), ...receiptOps({ ...rec, receipt: rec.receipt || old.receipt })); },
+    async deleteReceipt(old) { await mutate(...dropOps(old), ...metaDropOps(old)); },
     async deletePurchase(id) { await mutate({ kind: 'delete', table: 'sp_purchases', id }); },
     async deleteTax(id) { await mutate({ kind: 'delete', table: 'sp_taxes', id }); },
     async setCategory(id, category) { await mutate({ kind: 'update', table: 'sp_purchases', id, patch: { category } }); },
+    async setFeel(id, feel) { await mutate({ kind: 'update', table: 'sp_purchases', id, patch: { feel } }); },
+    async setMeta(rid, patch) { await mutate(metaOp(rid, patch)); },
+    async assignReceipt(s, rid) { await mutate(...assignOps(s, rid)); },
     async addSub(row) { await mutate({ kind: 'insert', table: 'sp_subscriptions', rows: [{ id: uuid(), created_at: new Date().toISOString(), charged_through: null, ...row }] }); },
     async updateSub(id, patch) { await mutate({ kind: 'update', table: 'sp_subscriptions', id, patch }); },
     async deleteSub(id) { await mutate({ kind: 'delete', table: 'sp_subscriptions', id }); },
@@ -369,13 +378,41 @@
     async family(action, args) { const { data, error } = await sb.rpc('sp_family_' + action, args || {}); if (error) throw error; return data; },
     async sendFeedback(row) { const { error } = await sb.from('sp_feedback').insert(row); if (error) throw error; },
   };
-  function receiptOps({ profile_id, date, store, items, tax }) {
-    const receipt = 'r' + Date.now().toString(36);
-    const ops = [{ kind: 'insert', table: 'sp_purchases', rows: items.map((i) => ({ id: uuid(), profile_id, date, store, item: i.item, price: i.price, category: i.category, receipt })) }];
-    if (tax > 0) ops.push({ kind: 'insert', table: 'sp_taxes', rows: [{ id: uuid(), profile_id, date, store, tax, receipt }] });
+  // A receipt: its items (each can belong to a different person when it's split), its tax (shared out
+  // in proportion to what each person's items cost) and one receipt id that ties them to its details.
+  const newReceiptId = () => 'r' + uuid().replace(/-/g, '').slice(0, 20);
+  function receiptOps({ profile_id, date, store, items, tax, receipt }) {
+    receipt = receipt || newReceiptId();
+    const rows = items.map((i) => ({ id: uuid(), profile_id: i.profile_id || profile_id, date, store, item: i.item, price: i.price, category: i.category, receipt, ...(i.feel ? { feel: i.feel } : {}) }));
+    const ops = [{ kind: 'insert', table: 'sp_purchases', rows }];
+    const shares = taxShares(tax, rows, profile_id);
+    if (shares.length) ops.push({ kind: 'insert', table: 'sp_taxes', rows: shares.map(([pid, t]) => ({ id: uuid(), profile_id: pid, date, store, tax: t, receipt })) });
     return ops;
   }
+  function taxShares(tax, rows, lead) {
+    const cents = Math.round((Number(tax) || 0) * 100);
+    if (!(cents > 0)) return [];
+    const by = new Map();
+    for (const r of rows) by.set(r.profile_id, (by.get(r.profile_id) || 0) + Math.max(0, r.price));
+    const people = [...by.keys()], base = [...by.values()].reduce((a, b) => a + b, 0);
+    if (people.length < 2 || !(base > 0)) return [[people.length ? (people.includes(lead) ? lead : people[0]) : lead, cents / 100]];
+    let left = cents;
+    const out = people.map((pid) => { const c = Math.floor((cents * by.get(pid)) / base); left -= c; return [pid, c]; });
+    out.sort((a, b) => by.get(b[0]) - by.get(a[0]));
+    out[0][1] += left; // the odd cents go to whoever spent the most
+    return out.filter(([, c]) => c > 0).map(([pid, c]) => [pid, c / 100]);
+  }
   const dropOps = (old) => [...old.items.map((i) => ({ kind: 'delete', table: 'sp_purchases', id: i.id })), ...old.taxes.map((t) => ({ kind: 'delete', table: 'sp_taxes', id: t.id }))];
+  // a receipt's details row has an id made from its receipt id, so two devices can't make two of them
+  const metaFor = (rid) => (rid && rmeta.find((m) => m.receipt === rid)) || null;
+  function metaOp(rid, patch) {
+    const have = metaFor(rid);
+    return have ? { kind: 'update', table: 'sp_receipts', id: have.id, patch }
+      : { kind: 'insert', table: 'sp_receipts', rows: [{ id: stableId('meta|' + rid), receipt: rid, note: null, tags: [], return_by: null, warranty_until: null, needs_check: null, created_at: new Date().toISOString(), ...patch }] };
+  }
+  const metaDropOps = (old) => { const m = metaFor(old.receipt); return m ? [{ kind: 'delete', table: 'sp_receipts', id: m.id }] : []; };
+  // older receipts have no receipt id: give their rows one before they get details
+  const assignOps = (s, rid) => [...s.items.map((i) => ({ kind: 'update', table: 'sp_purchases', id: i.id, patch: { receipt: rid } })), ...s.taxes.map((t) => ({ kind: 'update', table: 'sp_taxes', id: t.id, patch: { receipt: rid } }))];
   function clearLocalCopy() { try { localStorage.removeItem(keyFor('cache')); localStorage.removeItem(keyFor('outbox')); } catch {} pendingCount = 0; offline = false; }
   function drawOffline() {
     const el = $('offline-banner'); if (!el) return;
@@ -440,10 +477,10 @@
   const isSubCharge = (p) => String(p.receipt || '').startsWith('sub:');
 
   // ---------- data: demo (made-up sample data, kept in memory only) ----------
-  const demoDb = { profiles: [], purchases: [], taxes: [], subscriptions: [], budgets: [], goals: [], n: 0 };
+  const demoDb = { profiles: [], purchases: [], taxes: [], subscriptions: [], budgets: [], goals: [], receipts: [], n: 0 };
   const did = () => 'd' + (++demoDb.n);
   function seedDemo() {
-    demoDb.profiles = []; demoDb.purchases = []; demoDb.taxes = []; demoDb.subscriptions = []; demoDb.budgets = []; demoDb.goals = []; demoDb.n = 0; demoPro = true;
+    demoDb.profiles = []; demoDb.purchases = []; demoDb.taxes = []; demoDb.subscriptions = []; demoDb.budgets = []; demoDb.goals = []; demoDb.receipts = []; demoDb.n = 0; demoPro = true;
     const [maya, jordan, house] = [['Maya', 'pink'], ['Jordan', 'blue'], ['Household', 'green']].map(([name, color], i) => {
       const p = { id: did(), name, color, created_at: '2026-01-0' + (i + 1) }; demoDb.profiles.push(p); return p.id;
     });
@@ -483,10 +520,26 @@
       [maya, 2, 23, 'Target', 1.46, [['Throw pillow', 18.99], ['Shampoo', 8.49]]],
       [jordan, 2, 27, 'Panera', 0.74, [['Lunch', 11.89]]],
     ];
+    const rids = [];
     for (const [profile_id, back, d, store, tax, items] of receipts) {
-      const date = day(back, d);
-      for (const [item, price] of items) demoDb.purchases.push({ id: did(), profile_id, date, store, item, price, category: guessCategory(item, store) });
-      if (tax) demoDb.taxes.push({ id: did(), profile_id, date, store, tax });
+      const date = day(back, d), receipt = 'dr' + rids.length;
+      rids.push({ receipt, store, date, back });
+      for (const [item, price] of items) demoDb.purchases.push({ id: did(), profile_id, date, store, item, price, category: guessCategory(item, store), receipt });
+      if (tax) demoDb.taxes.push({ id: did(), profile_id, date, store, tax, receipt });
+    }
+    // some receipts already have details, so every feature has something to show
+    const plus = (date, days) => { const x = parseIso(date); x.setDate(x.getDate() + days); return iso(x); };
+    const find = (store, back) => rids.find((r) => r.store === store && r.back === back);
+    const meta = (r, patch) => r && demoDb.receipts.push({ id: did(), receipt: r.receipt, note: null, tags: [], return_by: null, warranty_until: null, needs_check: null, created_at: '2026-01-08', ...patch });
+    const tgt = find('Target', 0), cst = find('Costco', 0), pan = find('Panera', 0), hhr = find('Handy Home Repair', 0), tj = find("Trader Joe's", 1), qg = find('Quick Grocer Delivery', 0);
+    meta(tgt, { return_by: plus(tgt.date, 30), warranty_until: plus(tgt.date, 365), tags: ['Gift'], note: 'Headphones are a gift for Sam' });
+    meta(cst, { return_by: plus(cst.date, 90) });
+    meta(hhr, { warranty_until: plus(hhr.date, 365), tags: ['Home'], note: 'Repair is guaranteed for a year' });
+    meta(pan, { tags: ['Work'] });
+    meta(tj, { needs_check: 'total=56.43' });
+    meta(qg, { tags: ['Work', 'Reimbursable'] });
+    for (const [store, item, feel] of [['Target', 'Wired headphones', 1], ['Target', 'Phone case', -1], ['Costco', 'Sweater', -1], ['Chipotle', 'Burrito bowl', 1], ['Pizza Place', 'Large pizza', -1]]) {
+      const x = demoDb.purchases.find((p) => p.store === store && p.item === item); if (x) x.feel = feel;
     }
     for (const [profile_id, name, amount, cadence, back, d, category] of [
       [house, 'Streaming service', 15.49, 'monthly', 3, 3, 'Bills'], [maya, 'Music app', 10.99, 'monthly', 2, 8, 'Bills'],
@@ -505,16 +558,16 @@
     ];
   }
   const demo = {
-    async load() { return { profiles: demoDb.profiles.slice(), purchases: demoDb.purchases.slice(), taxes: demoDb.taxes.slice(), subscriptions: demoDb.subscriptions.map((x) => ({ ...x })), budgets: demoDb.budgets.map((x) => ({ ...x })), goals: demoDb.goals.map((x) => ({ ...x })) }; },
+    async load() { return { profiles: demoDb.profiles.slice(), purchases: demoDb.purchases.map((x) => ({ ...x })), taxes: demoDb.taxes.slice(), subscriptions: demoDb.subscriptions.map((x) => ({ ...x })), budgets: demoDb.budgets.map((x) => ({ ...x })), goals: demoDb.goals.map((x) => ({ ...x })), receipts: demoDb.receipts.map((x) => ({ ...x, tags: (x.tags || []).slice() })) }; },
     async addProfile(name, color) { demoDb.profiles.push({ id: did(), name, color, created_at: new Date().toISOString() }); },
     async updateProfile(id, name, color) { Object.assign(demoDb.profiles.find((p) => p.id === id), { name, color }); },
     async deleteProfile(id) { demoDb.profiles = demoDb.profiles.filter((p) => p.id !== id); demoDb.purchases = demoDb.purchases.filter((p) => p.profile_id !== id); demoDb.taxes = demoDb.taxes.filter((p) => p.profile_id !== id); demoDb.subscriptions = demoDb.subscriptions.filter((p) => p.profile_id !== id); demoDb.budgets = demoDb.budgets.filter((b) => !(b.scope === 'profile' && b.target === id)); },
-    async addReceipt({ profile_id, date, store, items, tax }) {
-      for (const i of items) demoDb.purchases.push({ id: did(), profile_id, date, store, item: i.item, price: i.price, category: i.category });
-      if (tax > 0) demoDb.taxes.push({ id: did(), profile_id, date, store, tax });
-    },
-    async replaceReceipt(old, rec) { await demo.deleteReceipt(old); await demo.addReceipt(rec); },
-    async deleteReceipt(old) { const ids = new Set([...old.items, ...old.taxes].map((x) => x.id)); demoDb.purchases = demoDb.purchases.filter((x) => !ids.has(x.id)); demoDb.taxes = demoDb.taxes.filter((x) => !ids.has(x.id)); },
+    async addReceipt(rec) { for (const op of receiptOps(rec)) applyOp(demoDb, op); },
+    async replaceReceipt(old, rec) { for (const op of [...dropOps(old), ...receiptOps({ ...rec, receipt: rec.receipt || old.receipt })]) applyOp(demoDb, op); },
+    async deleteReceipt(old) { for (const op of [...dropOps(old), ...metaDropOps(old)]) applyOp(demoDb, op); },
+    async setFeel(id, feel) { applyOp(demoDb, { kind: 'update', table: 'sp_purchases', id, patch: { feel } }); },
+    async setMeta(rid, patch) { applyOp(demoDb, metaOp(rid, patch)); },
+    async assignReceipt(s, rid) { for (const op of assignOps(s, rid)) applyOp(demoDb, op); },
     async deletePurchase(id) { demoDb.purchases = demoDb.purchases.filter((p) => p.id !== id); },
     async deleteTax(id) { demoDb.taxes = demoDb.taxes.filter((p) => p.id !== id); },
     async setCategory(id, category) { demoDb.purchases.find((p) => p.id === id).category = category; },
@@ -552,7 +605,7 @@
       subscriptions = d.subscriptions || [];
       const due = dueCharges(d.profiles || []);
       if (due.length) { try { await db().charge(due, iso(new Date())); d = await db().load(); subscriptions = d.subscriptions || []; } catch (e) { console.error('subscription charges', e); } }
-      profiles = d.profiles; purchases = d.purchases; taxes = d.taxes; budgets = d.budgets || []; goals = d.goals || [];
+      profiles = d.profiles; purchases = d.purchases; taxes = d.taxes; budgets = d.budgets || []; goals = d.goals || []; rmeta = d.receipts || [];
       if (mode === 'remote') { imported = !!d.imported; recoveryAt = d.recoveryAt || null; ent = d.ent || null; }
       loaded = true; loadError = false;
       const months = monthList();
@@ -568,6 +621,8 @@
     render();
     drawOffline();
     scheduleReminder();
+    scheduleAlerts();
+    setTimeout(checkBadges, 1200);
     if (loaded) afterLoad();
   }
   const monthList = () => [...new Set([...purchases, ...taxes].map((x) => (x.date || '').slice(0, 7)).filter(Boolean))].sort().reverse();
@@ -607,6 +662,794 @@
     if (on) toast('Reminder set for the 1st of next month');
     render();
   }
+
+
+  // ---------- RECEIPT DETAILS: return and warranty dates, notes, tags, photos, worth it or regret ----------
+  const addYears = (d, n) => { const x = parseIso(d); x.setFullYear(x.getFullYear() + n); return iso(x); };
+  const daysLeft = (d) => Math.round((parseIso(d) - parseIso(iso(new Date()))) / 864e5);
+  const fmtFull = (d) => fmtDate(d) + (d.slice(0, 4) !== iso(new Date()).slice(0, 4) ? ', ' + d.slice(0, 4) : '');
+  const leftText = (d) => { const n = daysLeft(d); return n < 0 ? `ended ${fmtFull(d)}` : n === 0 ? 'last day today' : n === 1 ? '1 day left' : n < 60 ? `${n} days left` : `until ${fmtFull(d)}`; };
+  const TAGS = ['Work', 'Gift', 'Tax-deductible', 'Reimbursable', 'Home'];
+  const allTags = () => [...new Set([...TAGS, ...rmeta.flatMap((m) => m.tags || [])])];
+  // Why a scan needs a second look, saved as short codes: "date,store,total=45.10"
+  function checkReasons(code, s) {
+    const out = [];
+    for (const part of String(code || '').split(',').filter(Boolean)) {
+      const [k, v] = part.split('=');
+      if (k === 'date') out.push("No date was found on the receipt, so it's dated the day you scanned it.");
+      else if (k === 'store') out.push("The store's name wasn't found.");
+      else if (k === 'total') out.push(`The receipt's total says ${money(Number(v))}, but the items and tax add up to ${s ? money(r2(sum(s.items, 'price') + sum(s.taxes, 'tax'))) : 'a different amount'}.`);
+      else if (k === 'nototal') out.push("The total wasn't found, so the items couldn't be double-checked.");
+    }
+    return out;
+  }
+  function slipPills(s) {
+    const m = s.meta, out = [];
+    if (m && m.needs_check) out.push(h('span', { class: 'pill warn', text: 'To check' }));
+    if (m && m.return_by && daysLeft(m.return_by) >= 0) out.push(h('span', { class: 'pill' + (daysLeft(m.return_by) <= 7 ? ' hot' : ''), text: 'Return: ' + leftText(m.return_by) }));
+    return out;
+  }
+
+  // Receipt photos stay on this device, in its own storage, and are never uploaded. The demo keeps them in memory.
+  const photoMem = new Map();
+  let photoDbP = null;
+  function photoStore(mode2, fn) {
+    if (!window.indexedDB) return Promise.reject(new Error('no storage'));
+    photoDbP = photoDbP || new Promise((res, rej) => {
+      const r = indexedDB.open('tilly-photos', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('photos');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return photoDbP.then((db2) => new Promise((res, rej) => {
+      const t = db2.transaction('photos', mode2), req = fn(t.objectStore('photos'));
+      t.oncomplete = () => res(req && req.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    }));
+  }
+  const photoKey = (rid) => `${userId() || 'demo'}|${rid}`;
+  const photos = {
+    get: (rid) => (mode === 'demo' ? Promise.resolve(photoMem.get(rid) || null) : photoStore('readonly', (st) => st.get(photoKey(rid))).then((b) => b || null).catch(() => null)),
+    set: (rid, blob) => (mode === 'demo' ? (photoMem.set(rid, blob), Promise.resolve()) : photoStore('readwrite', (st) => st.put(blob, photoKey(rid)))),
+    del: (rid) => (mode === 'demo' ? (photoMem.delete(rid), Promise.resolve()) : photoStore('readwrite', (st) => st.delete(photoKey(rid))).catch(() => {})),
+    async mine() {
+      if (mode === 'demo') return [...photoMem.entries()].map(([k, b]) => [k, b.size || 0]);
+      const keys = await photoStore('readonly', (st) => st.getAllKeys()).catch(() => []);
+      const pre = (userId() || 'demo') + '|', out = [];
+      for (const k of keys) if (String(k).startsWith(pre)) { const b = await photoStore('readonly', (st) => st.get(k)).catch(() => null); out.push([String(k).slice(pre.length), (b && b.size) || 0]); }
+      return out;
+    },
+  };
+  // smaller copies: about 1,600 pixels on the long side is plenty to read a receipt
+  async function shrinkPhoto(blob) {
+    try {
+      const url = URL.createObjectURL(blob), img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      return await new Promise((res) => c.toBlob((b) => res(b || blob), 'image/jpeg', 0.72));
+    } catch { return blob; }
+  }
+  const keepPhotos = () => ls.get('tilly-keep-photos') !== 'off';
+  let photoUrl = null;
+  function openPhoto(blob, title) {
+    if (photoUrl) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(blob);
+    $('photo-title').textContent = title || 'Receipt photo';
+    $('photo-full').src = photoUrl;
+    openSheet('sheet-photo');
+  }
+  // a photo from the camera or the library, for an existing receipt
+  function pickPhoto(source) {
+    if (NATIVE && Camera) return nativePhotoBlob(source);
+    return new Promise((res) => {
+      const inp = h('input', { type: 'file', accept: 'image/*', hidden: true });
+      if (source === 'camera') inp.setAttribute('capture', 'environment');
+      inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; inp.remove(); res(f || null); });
+      document.body.append(inp); inp.click();
+    });
+  }
+
+  // The receipt's details live with its receipt id. Older receipts get one first.
+  async function receiptIdFor(s) {
+    const full = fullSlip(s);
+    if (full.receipt) return full.receipt;
+    const rid = newReceiptId();
+    await db().assignReceipt(full, rid);
+    return rid;
+  }
+  async function saveMeta(s, patch, done) {
+    try {
+      const rid = await receiptIdFor(s);
+      await db().setMeta(rid, patch);
+      await refresh();
+      if (patch.return_by || patch.warranty_until) askAlertsPermission();
+      if (done) done(rid);
+      return rid;
+    } catch (e) { console.error(e); toast("Couldn't save that. Check your connection and try again."); return null; }
+  }
+  const slipForRid = (rid) => buildSlips(purchases.filter((p) => p.receipt === rid), taxes.filter((t) => t.receipt === rid))[0] || null;
+
+  // Return-by and warranty dates, a note and tags. Used when adding a receipt and in its details.
+  function detailFields(st, change, base) {
+    const dateRow = (label, key, presets, explain) => {
+      const box = h('div', { class: 'df-row' });
+      const draw = () => {
+        const v = st[key];
+        const custom = h('input', { class: 'input df-date', type: 'date', value: v || '', 'aria-label': label + ' date' });
+        custom.addEventListener('change', () => { st[key] = custom.value || null; change(key); draw(); });
+        const chip = (text, val) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String((v || null) === val), text, onclick: () => { st[key] = val; change(key); draw(); } });
+        box.replaceChildren(...[
+          h('div', { class: 'df-head' }, h('span', { class: 'step-label', text: label }), v ? h('span', { class: 'df-left' + (daysLeft(v) >= 0 && daysLeft(v) <= 7 ? ' hot' : ''), text: leftText(v) }) : null),
+          h('div', { class: 'chips wrap' }, chip('None', null), presets.map(([t, f]) => chip(t, f(base))), custom),
+          explain ? h('p', { class: 'fine left', text: explain }) : null].filter(Boolean));
+      };
+      draw();
+      return box;
+    };
+    const note = h('textarea', { class: 'input df-note', rows: 2, maxLength: 500, placeholder: 'Anything to remember: who it was for, the order number, a serial number…', 'aria-label': 'Note' });
+    note.value = st.note || '';
+    note.addEventListener('change', () => { st.note = note.value.trim() || null; change('note'); });
+    const tagBox = h('div', { class: 'chips wrap tag-pick', role: 'group', 'aria-label': 'Tags' });
+    const drawTags = () => {
+      const add = h('input', { class: 'input tag-new', type: 'text', maxLength: 24, placeholder: 'New tag', 'aria-label': 'New tag' });
+      add.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const t = add.value.trim().replace(/\s+/g, ' '); if (t && !(st.tags || []).includes(t) && (st.tags || []).length < 12) { st.tags = [...(st.tags || []), t]; change('tags'); } drawTags(); } });
+      const names = [...new Set([...allTags(), ...(st.tags || [])])];
+      tagBox.replaceChildren(...names.map((t) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String((st.tags || []).includes(t)), text: t, onclick: () => {
+        st.tags = (st.tags || []).includes(t) ? st.tags.filter((x) => x !== t) : [...(st.tags || []), t].slice(0, 12); change('tags'); drawTags();
+      } })), add);
+    };
+    drawTags();
+    return h('div', { class: 'detail-fields' },
+      dateRow('Return by', 'return_by', [['14 days', (d) => addDays(d, 14)], ['30 days', (d) => addDays(d, 30)], ['90 days', (d) => addDays(d, 90)]], 'From the purchase date. Check the store\u2019s policy.'),
+      dateRow('Warranty until', 'warranty_until', [['1 year', (d) => addYears(d, 1)], ['2 years', (d) => addYears(d, 2)], ['3 years', (d) => addYears(d, 3)]]),
+      h('div', { class: 'df-row' }, h('span', { class: 'step-label', text: 'Note' }), note),
+      h('div', { class: 'df-row' }, h('span', { class: 'step-label', text: 'Tags' }), tagBox));
+  }
+
+  // A receipt's own sheet: its photo, anything to check, return and warranty dates, note, tags,
+  // and worth it or regret for each item.
+  let rdRid = null, rdUrl = null;
+  async function openReceipt(s0) {
+    const s = fullSlip(s0);
+    rdRid = s.receipt;
+    const m = s.meta || {}, total = r2(sum(s.items, 'price') + sum(s.taxes, 'tax'));
+    const names = (s.people || [s.profile_id]).map((id) => (profileById(id) || {}).name).filter(Boolean);
+    $('rd-title').textContent = s.store || 'Receipt';
+    const body = $('rd-body');
+    const st = { return_by: m.return_by || null, warranty_until: m.warranty_until || null, note: m.note || null, tags: (m.tags || []).slice() };
+    const again = (rid) => { const fresh = rid ? slipForRid(rid) : null; if (fresh && !$('sheet-receipt').hidden) openReceipt(fresh); };
+    // changes save one after another, each on the newest copy of the receipt
+    let cur = s, chain = Promise.resolve();
+    const change = (key) => { const patch = { [key]: key === 'tags' ? st.tags.slice() : st[key] || null };
+      chain = chain.then(() => saveMeta(cur, patch, (rid) => { cur = slipForRid(rid) || cur; if (key !== 'note' && key !== 'tags') again(rid); toast('Saved'); })); };
+    const photoBox = h('div', { class: 'rd-photo' });
+    const parts = [
+      h('p', { class: 'rd-sub' }, h('b', { class: 'mono', text: money(total) }), ` · ${fmtLong(s.date)} · ${names.length > 1 ? 'Split: ' : ''}${listNames(names)}`),
+      m.needs_check ? h('div', { class: 'check-box' },
+        h('strong', null, icon('alert'), 'Tilly wasn\u2019t sure about this scan'),
+        h('ul', null, checkReasons(m.needs_check, s).map((t) => h('li', { text: t }))),
+        h('div', { class: 'check-actions' },
+          h('button', { class: 'btn primary small', type: 'button', text: 'Looks right', onclick: () => saveMeta(s, { needs_check: null }, (rid) => { toast('Marked as checked'); again(rid); }) }),
+          h('button', { class: 'btn ghost small', type: 'button', text: 'Edit receipt', onclick: () => { closeSheets(); openAdd(s); } }))) : null,
+      photoBox,
+      h('section', { class: 'rd-section' }, h('h3', { text: 'Return and warranty' }), detailFields(st, change, s.date)),
+      h('section', { class: 'rd-section' }, h('h3', null, 'Worth it?', infoBtn('Mark what was worth the money and what you regret. Your regret spending adds up on Ways to save, so you can spot patterns.', 'About worth it and regret')),
+        h('div', { class: 'feel-list' }, s.items.filter((x) => !isSubCharge(x)).map((x) => feelRow(x)))),
+      h('div', { class: 'rd-actions' },
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => { closeSheets(); openAdd(s); } }, icon('edit'), 'Edit receipt'),
+        armButton('danger-link', 'Delete receipt', 'Tap again to delete it', async () => { await db().deleteReceipt(s); if (s.receipt) photos.del(s.receipt); closeSheets(); toast('Receipt deleted'); await refresh(); })),
+    ];
+    body.replaceChildren(...parts.filter(Boolean));
+    if ($('sheet-receipt').hidden) openSheet('sheet-receipt');
+    // the photo, if there's one on this device
+    const blob = s.receipt ? await photos.get(s.receipt) : null;
+    if (rdUrl) { URL.revokeObjectURL(rdUrl); rdUrl = null; }
+    const addBtns = () => h('div', { class: 'photo-row' },
+      h('button', { type: 'button', class: 'drop', onclick: () => attachPhoto(s, 'camera') }, icon('camera'), 'Take photo'),
+      h('button', { type: 'button', class: 'drop', onclick: () => attachPhoto(s, 'gallery') }, icon('image'), 'Choose photo'));
+    if (blob) {
+      rdUrl = URL.createObjectURL(blob);
+      photoBox.replaceChildren(h('h3', { text: 'Photo' }),
+        h('button', { type: 'button', class: 'rd-thumb', 'aria-label': 'Open the receipt photo', onclick: () => openPhoto(blob, s.store) }, h('img', { src: rdUrl, alt: 'Receipt photo' })),
+        h('p', { class: 'fine left' }, 'Saved on this device only. ', armButton('link', 'Remove photo', 'Tap again to remove it', async () => { await photos.del(s.receipt); toast('Photo removed'); again(s.receipt); })));
+    } else photoBox.replaceChildren(h('h3', { text: 'Photo' }), addBtns(), h('p', { class: 'fine left', text: 'Keep a photo for returns and warranty claims. It stays on this device and is never uploaded.' }));
+  }
+  async function attachPhoto(s, source) {
+    const blob = await pickPhoto(source);
+    if (!blob) return;
+    try {
+      const rid = await receiptIdFor(s);
+      await photos.set(rid, await shrinkPhoto(blob));
+      if (!s.receipt) await refresh();
+      toast('Photo saved on this device');
+      const fresh = slipForRid(rid); if (fresh) openReceipt(fresh);
+    } catch { toast("Couldn't save the photo on this device."); }
+  }
+  function feelRow(x) {
+    let feel = x.feel || null;
+    const up = h('button', { type: 'button', class: 'feel up', 'aria-pressed': String(feel === 1), onclick: () => set(1) }, icon('heart'), 'Worth it');
+    const down = h('button', { type: 'button', class: 'feel down', 'aria-pressed': String(feel === -1), onclick: () => set(-1) }, icon('thumbdown'), 'Regret');
+    const set = async (v) => {
+      const next = feel === v ? null : v;
+      try { await db().setFeel(x.id, next); feel = next; up.setAttribute('aria-pressed', String(feel === 1)); down.setAttribute('aria-pressed', String(feel === -1)); haptic('light'); refresh(); }
+      catch { toast("Couldn't save that. Try again."); }
+    };
+    return h('div', { class: 'feel-row' },
+      h('span', { class: 'feel-name' }, h('span', { text: x.item }), h('small', { class: 'mono', text: money(x.price) })),
+      h('div', { class: 'feel-btns', role: 'group', 'aria-label': `Was ${x.item} worth it?` }, up, down));
+  }
+
+  function photoRow() {
+    const status = h('small', { text: 'Counting…' });
+    photos.mine().then((list) => {
+      const mb = list.reduce((a, [, n]) => a + n, 0) / 1048576;
+      status.textContent = list.length ? `${plural(list.length, 'photo')} on this device, ${mb < 0.1 ? 'under 0.1' : mb.toFixed(1)} MB` : 'None on this device yet';
+      if (list.length && !row.querySelector('.danger-link')) row.querySelector('.set-ctl').append(armButton('danger-link', 'Delete all', 'Tap again to delete them', async () => {
+        for (const [rid] of list) await photos.del(rid);
+        toast('Photos deleted from this device'); render();
+      }));
+    });
+    const row = h('div', { class: 'set-row' },
+      h('div', { class: 'set-label' }, h('span', { class: 'with-info' }, 'Receipt photos', infoBtn('Photos you keep stay on this device and are never uploaded, so they don\u2019t sync to your other devices or your family, and they aren\u2019t in exports. Deleting a receipt deletes its photo.', 'About receipt photos')), status),
+      h('div', { class: 'set-ctl' }, segPick('Keep receipt photos', [['off', 'Off'], ['on', 'Keep']], keepPhotos() ? 'on' : 'off', (k) => { ls.set('tilly-keep-photos', k); render(); })));
+    return row;
+  }
+
+  // ---------- RETURNS & WARRANTIES ----------
+  function viewReturns() {
+    const slips = buildSlips(purchases, taxes).filter((x) => x.meta && (x.meta.return_by || x.meta.warranty_until));
+    const head = h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Returns & warranties' }));
+    if (!slips.length) return [head, h('section', { class: 'card empty-rich' },
+      h('span', { class: 'hl-ic', c: 'var(--accent)' }, icon('calendar')),
+      h('h2', { text: 'Never miss a return window' }),
+      h('p', { class: 'note', text: 'Open any receipt, tap Details, and add a return-by date or a warranty. Tilly lists them here' + (NATIVE ? ' and reminds you before they run out.' : '. In the phone app, it also reminds you before they run out.') }),
+      h('button', { class: 'btn primary', onclick: () => setTab('receipts') }, icon('receipt'), 'Go to receipts'))];
+    const row = (x, key) => {
+      const d = x.meta[key], n = daysLeft(d), total = r2(sum(x.items, 'price') + sum(x.taxes, 'tax'));
+      const what = x.items.filter((i) => !isSubCharge(i)).map((i) => i.item);
+      return h('button', { type: 'button', class: 'ret-row' + (n < 0 ? ' past' : n <= 7 ? ' hot' : ''), onclick: () => openReceipt(x) },
+        h('span', { class: 'ret-days' }, h('b', { text: n < 0 ? '–' : String(n) }), h('small', { text: n < 0 ? 'ended' : n === 1 ? 'day' : 'days' })),
+        h('span', { class: 'ret-main' }, h('b', { text: x.store || 'Receipt' }), h('small', { text: `${what.slice(0, 2).join(', ')}${what.length > 2 ? ` +${what.length - 2} more` : ''} · ${money(total)}` }),
+          h('small', { text: (key === 'return_by' ? 'Return by ' : 'Warranty until ') + fmtFull(d) + ` · bought ${fmtFull(x.date)}` })),
+        icon('chev'));
+    };
+    const group = (title, key, info) => {
+      const live = slips.filter((x) => x.meta[key] && daysLeft(x.meta[key]) >= 0).sort((a, b) => a.meta[key].localeCompare(b.meta[key]));
+      const past = slips.filter((x) => x.meta[key] && daysLeft(x.meta[key]) < 0).sort((a, b) => b.meta[key].localeCompare(a.meta[key]));
+      if (!live.length && !past.length) return null;
+      return cardI(title, info, live.length ? h('div', { class: 'ret-list' }, live.map((x) => row(x, key))) : h('p', { class: 'empty', text: 'Nothing open right now.' }),
+        past.length ? h('details', { class: 'ret-past' }, h('summary', { text: `Ended (${past.length})` }), h('div', { class: 'ret-list' }, past.slice(0, 20).map((x) => row(x, key)))) : null);
+    };
+    return [head,
+      group('Return windows', 'return_by', NATIVE ? 'Tilly reminds you 3 days and 1 day before a return window closes, if reminders are on in Settings.' : 'In the phone app, Tilly reminds you 3 days and 1 day before a return window closes.'),
+      group('Warranties', 'warranty_until', NATIVE ? 'Tilly reminds you 30 days and 7 days before a warranty ends.' : 'In the phone app, Tilly reminds you 30 days and 7 days before a warranty ends.')];
+  }
+
+
+  // ---------- NO-SPEND DAYS ----------
+  // A no-spend day has nothing bought apart from bills and subscriptions that renew on their own.
+  // Days count from the first receipt to today.
+  const spendDates = () => new Set(purchases.filter((p) => p.price > 0 && !isSubCharge(p) && catInfo(p.category).name !== 'Bills').map((p) => p.date));
+  const firstReceiptDay = () => purchases.filter((p) => !isSubCharge(p)).map((p) => p.date).sort()[0] || null;
+  function noSpend(from, to) {
+    const firstDay = firstReceiptDay(), today = iso(new Date());
+    if (!firstDay) return null;
+    const spent = spendDates();
+    let d = from < firstDay ? firstDay : from;
+    const end = to > today ? today : to;
+    let days = 0, free = 0, run = 0, best = 0;
+    for (; d <= end; d = addDays(d, 1)) { days++; if (spent.has(d)) run = 0; else { free++; run++; best = Math.max(best, run); } }
+    return { days, free, best, current: run };
+  }
+  function streakNow() { const t = iso(new Date()); return (noSpend(addDays(t, -400), t) || { current: 0 }).current; }
+  function calendarCard() {
+    const key = month === 'all' ? thisMonth() : month;
+    const first = key + '-01', last = `${key}-${String(daysIn(key)).padStart(2, '0')}`, today = iso(new Date());
+    const ns = noSpend(first, last), spent = spendDates();
+    const amt = new Map();
+    for (const p of purchases) if (p.date.slice(0, 7) === key && p.price > 0 && !isSubCharge(p) && catInfo(p.category).name !== 'Bills') amt.set(p.date, (amt.get(p.date) || 0) + p.price);
+    const maxAmt = Math.max(1, ...amt.values());
+    const startDow = new Date(+key.slice(0, 4), +key.slice(5, 7) - 1, 1).getDay();
+    const firstDay = firstReceiptDay() || today;
+    const cells = [];
+    for (let i = 0; i < startDow; i++) cells.push(h('span', { class: 'cal-cell blank', 'aria-hidden': 'true' }));
+    for (let n = 1; n <= daysIn(key); n++) {
+      const d = `${key}-${String(n).padStart(2, '0')}`;
+      const state = d > today || d < firstDay ? 'none' : spent.has(d) ? 'spent' : 'free';
+      const a = amt.get(d) || 0;
+      cells.push(h('span', { class: `cal-cell ${state}${d === today ? ' today' : ''}`, title: state === 'spent' ? `${fmtDate(d)}: ${money(a)}` : state === 'free' ? `${fmtDate(d)}: no spending` : fmtDate(d),
+        style: state === 'spent' ? { '--amt': String(0.35 + 0.65 * (a / maxAmt)) } : null },
+        h('span', { class: 'cal-n', text: String(n) }), state === 'free' ? icon('check') : null));
+    }
+    return cardI(`No-spend days in ${MONTHS[+key.slice(5, 7) - 1]}`, 'A no-spend day has nothing bought apart from bills and subscriptions. Days before your first receipt don\u2019t count.',
+      ns ? h('div', { class: 'cal-stats' },
+        h('div', null, h('b', { text: String(ns.free) }), h('small', { text: `of ${plural(ns.days, 'day')}` })),
+        h('div', null, h('b', { text: String(ns.best) }), h('small', { text: 'best streak' })),
+        h('div', null, h('b', { text: String(key === thisMonth() ? ns.current : 0) }), h('small', { text: 'days in a row now' }))) : null,
+      h('div', { class: 'cal-head', 'aria-hidden': 'true' }, ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => h('span', { text: x }))),
+      h('div', { class: 'cal', role: 'img', 'aria-label': ns ? `${ns.free} no-spend days in ${fmtMonth(key)}` : 'No receipts yet' }, cells),
+      h('div', { class: 'cal-key' }, h('span', null, h('i', { class: 'free' }), 'No spending'), h('span', null, h('i', { class: 'spent' }), 'Spent (darker is more)')));
+  }
+
+  // ---------- BADGES ----------
+  // Earned from what's in the account, so they're the same on every device.
+  const BADGES = [
+    { id: 'first', name: 'First receipt', icon: 'receipt', test: (c) => [c.receipts, 1] },
+    { id: 'ten', name: 'Ten receipts', icon: 'receipt', test: (c) => [c.receipts, 10] },
+    { id: 'fifty', name: 'Fifty receipts', icon: 'star', test: (c) => [c.receipts, 50] },
+    { id: 'hundred', name: 'Receipt keeper', icon: 'star', test: (c) => [c.receipts, 100] },
+    { id: 'quiet3', name: 'Three quiet days', icon: 'flame', test: (c) => [c.bestNoSpend, 3], how: 'No spending 3 days in a row' },
+    { id: 'quiet7', name: 'No-spend week', icon: 'flame', test: (c) => [c.bestNoSpend, 7], how: 'No spending 7 days in a row' },
+    { id: 'months3', name: 'Three months in', icon: 'calendar', test: (c) => [c.months, 3], how: 'Receipts in 3 different months' },
+    { id: 'year', name: 'A full year', icon: 'calendar', test: (c) => [c.months, 12], how: 'Receipts in 12 different months' },
+    { id: 'budget', name: 'Under budget', icon: 'target', test: (c) => [c.underBudget, 1], how: 'Finish a month under your total budget' },
+    { id: 'goal', name: 'Goal reached', icon: 'flag', test: (c) => [c.goalsDone, 1], how: 'Save the full amount for a goal' },
+    { id: 'organized', name: 'Organized', icon: 'tag', test: (c) => [c.detailed, 10], how: 'Tags or a note on 10 receipts' },
+    { id: 'honest', name: 'Honest reviewer', icon: 'heart', test: (c) => [c.rated, 10], how: 'Mark 10 items worth it or regret' },
+    { id: 'returns', name: 'Return ready', icon: 'shield', test: (c) => [c.tracked, 1], how: 'Add a return date or a warranty' },
+    { id: 'fair', name: 'Fair share', icon: 'profiles', test: (c) => [c.splits, 1], how: 'Split a receipt between people' },
+    { id: 'family', name: 'Family table', icon: 'family', test: (c) => [c.family, 1], how: 'Share Tilly with your family' },
+  ];
+  function badgeContext() {
+    const slips = buildSlips(purchases, taxes).filter((x) => !(x.items.length && x.items.every(isSubCharge)));
+    const months = new Set(slips.map((x) => x.date.slice(0, 7)));
+    const tb = budgets.find((b) => b.scope === 'total');
+    const done = [...months].filter((k) => k < thisMonth());
+    const underBudget = tb ? done.filter((k) => r2(sum(purchases.filter((p) => p.date.slice(0, 7) === k), 'price') + sum(taxes.filter((t) => t.date.slice(0, 7) === k), 'tax')) <= tb.amount).length : 0;
+    const ns = noSpend('2000-01-01', iso(new Date()));
+    return {
+      receipts: slips.length, months: months.size, underBudget, bestNoSpend: ns ? ns.best : 0,
+      goalsDone: goals.filter((g) => g.saved >= g.target).length,
+      detailed: rmeta.filter((m) => (m.tags || []).length || m.note).length,
+      rated: purchases.filter((x) => x.feel).length,
+      tracked: rmeta.filter((m) => m.return_by || m.warranty_until).length,
+      splits: slips.filter((x) => (x.people || []).length > 1).length,
+      family: fam && fam.in_family && (fam.members || []).length > 1 ? 1 : 0,
+    };
+  }
+  function badgeList() {
+    const c = badgeContext();
+    return BADGES.map((b) => { const [have, need] = b.test(c); return { ...b, have: Math.min(have, need), need, earned: have >= need }; });
+  }
+  // A new badge gets a stamp on screen once. The first time this runs, everything already earned is just noted.
+  const badgeKey = () => 'tilly-badges-' + (userId() || mode);
+  function checkBadges() {
+    if (!loaded || !purchases.length || real) return;
+    const earned = badgeList().filter((b) => b.earned).map((b) => b.id), seenRaw = ls.get(badgeKey());
+    if (seenRaw == null) { ls.set(badgeKey(), JSON.stringify(earned)); return; }
+    let seen = []; try { seen = JSON.parse(seenRaw) || []; } catch {}
+    const fresh = earned.filter((id) => !seen.includes(id));
+    if (!fresh.length) return;
+    ls.set(badgeKey(), JSON.stringify([...new Set([...seen, ...fresh])]));
+    stampToast(BADGES.find((b) => b.id === fresh[fresh.length - 1]));
+  }
+  function stampToast(b) {
+    const el = $('stamp');
+    $('stamp-name').textContent = b.name;
+    el.querySelector('.stamp-ic').replaceChildren(icon(b.icon));
+    el.hidden = false; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+    haptic('success');
+    clearTimeout(stampToast.t); stampToast.t = setTimeout(() => { el.hidden = true; }, 6000);
+  }
+  function badgesCard() {
+    const list = badgeList(), got = list.filter((b) => b.earned).length;
+    return cardI(`Badges · ${got} of ${list.length}`, 'Badges come from what\u2019s in your account, so they show up on every device.',
+      h('div', { class: 'badges' }, list.map((b) => h('div', { class: 'badge' + (b.earned ? ' on' : ''), title: b.how || b.name },
+        h('span', { class: 'badge-stamp' }, icon(b.icon)),
+        h('b', { text: b.name }),
+        h('small', { text: b.earned ? 'Earned' : b.need > 1 ? `${b.have} of ${b.need}` : b.how || 'Not yet' })))));
+  }
+  function viewBadges() {
+    const ns = streakNow(), first = firstReceiptDay(), best = !ns && first ? noSpend(first, iso(new Date())).best : 0;
+    return [
+      h('section', { class: 'card streak-hero' },
+        h('span', { class: 'streak-flame' + (ns ? ' on' : '') }, icon('flame')),
+        h('div', null, h('p', { class: 'streak-num', text: ns ? plural(ns, 'day') : best ? 'No streak right now' : 'No streak yet' }),
+          h('p', { class: 'note', text: ns ? 'without spending, counting today so far. Bills don\u2019t break a streak.'
+            : best ? `Your best run is ${plural(best, 'day')}. Go a day without buying anything (bills don\u2019t count) to start a new one.`
+            : 'Go a day without buying anything (bills don\u2019t count) to start one.' }))),
+      calendarCard(),
+      badgesCard(),
+    ];
+  }
+
+  // ---------- WORTH IT OR REGRET ----------
+  const feelable = (p) => !isSubCharge(p) && p.price >= 5 && !['Bills', 'Transportation', 'Home & repairs'].includes(catInfo(p.category).name);
+  let feelSkipped = new Set();
+  function worthCard() {
+    const ps = purchases.filter((p) => inMonth(p.date) && feelable(p));
+    const regret = ps.filter((p) => p.feel === -1), worth = ps.filter((p) => p.feel === 1);
+    const queue = purchases.filter((p) => feelable(p) && !p.feel && !feelSkipped.has(p.id) && catInfo(p.category).name !== 'Groceries')
+      .sort((a, b) => b.date.localeCompare(a.date) || b.price - a.price);
+    const next = queue[0];
+    const rate = async (v) => {
+      try { await db().setFeel(next.id, v); haptic('light'); await refresh(); } catch { toast("Couldn't save that. Try again."); }
+    };
+    return cardI('Worth it?', 'Mark what was worth the money and what you regret. Regret spending is often the easiest to cut. You can also rate every item from a receipt\u2019s Details.',
+      h('div', { class: 'worth-sum' },
+        h('div', { class: 'worth-col down' }, h('small', { text: 'Regret' }), h('b', { class: 'mono', text: money(sum(regret, 'price')) }), h('small', { text: plural(regret.length, 'item') })),
+        h('div', { class: 'worth-col up' }, h('small', { text: 'Worth it' }), h('b', { class: 'mono', text: money(sum(worth, 'price')) }), h('small', { text: plural(worth.length, 'item') }))),
+      next ? h('div', { class: 'worth-ask' },
+        h('p', { class: 'worth-q' }, h('b', { text: next.item }), h('span', { class: 'note', text: `${money(next.price)} · ${next.store || 'No store'}, ${fmtDate(next.date)}` })),
+        h('div', { class: 'feel-btns' },
+          h('button', { type: 'button', class: 'feel up', onclick: () => rate(1) }, icon('heart'), 'Worth it'),
+          h('button', { type: 'button', class: 'feel down', onclick: () => rate(-1) }, icon('thumbdown'), 'Regret'),
+          h('button', { type: 'button', class: 'feel skip', onclick: () => { feelSkipped.add(next.id); render(); } }, 'Skip')),
+        h('p', { class: 'fine left', text: `${plural(queue.length, 'purchase')} to rate. Groceries and bills are left out.` }))
+        : h('p', { class: 'note', text: 'You\u2019ve rated everything. New purchases show up here.' }),
+      regret.length ? h('div', { class: 'regret-list' }, h('p', { class: 'step-label', text: `Regrets, ${fmtMonth(month)}` }),
+        regret.sort((a, b) => b.price - a.price).slice(0, 5).map((x) => h('div', { class: 'regret-row' }, h('span', { text: x.item }), h('span', { class: 'mono', text: money(x.price) })))) : null);
+  }
+
+  // ---------- MONTH AND YEAR IN REVIEW ----------
+  const prevMonthKey = (k) => iso(new Date(+k.slice(0, 4), +k.slice(5, 7) - 2, 1)).slice(0, 7);
+  function reviewStats(kind, key) {
+    const inP = (d) => (kind === 'year' ? d.slice(0, 4) === key : d.slice(0, 7) === key);
+    const prevKey = kind === 'year' ? String(+key - 1) : prevMonthKey(key);
+    const inPrev = (d) => (kind === 'year' ? d.slice(0, 4) === prevKey : d.slice(0, 7) === prevKey);
+    const ps = purchases.filter((p) => inP(p.date)), ts = taxes.filter((t) => inP(t.date));
+    const slips = buildSlips(ps, ts).filter((x) => !(x.items.length && x.items.every(isSubCharge)));
+    const total = r2(sum(ps, 'price') + sum(ts, 'tax'));
+    const prevTotal = r2(sum(purchases.filter((p) => inPrev(p.date)), 'price') + sum(taxes.filter((t) => inPrev(t.date)), 'tax'));
+    const from = kind === 'year' ? key + '-01-01' : key + '-01', to = kind === 'year' ? key + '-12-31' : `${key}-${String(daysIn(key)).padStart(2, '0')}`;
+    const today = iso(new Date()), end = to < today ? to : today;
+    // a day's average counts from your first receipt in the period, so starting in the fall doesn't water it down
+    const firstIn = ps.map((p) => p.date).concat(ts.map((t) => t.date)).sort()[0];
+    const start = firstIn && firstIn > from ? firstIn : from;
+    const days = Math.max(1, Math.round((parseIso(end) - parseIso(start)) / 864e5) + 1);
+    const cats = [...groupBy(ps.filter((p) => p.price > 0), 'category')].map(([c, rows]) => ({ name: catInfo(c).name, c: catInfo(c).c, t: sum(rows, 'price') })).sort((a, b) => b.t - a.t);
+    const catSum = cats.reduce((a, x) => a + x.t, 0);
+    const storeMap = new Map();
+    for (const x of slips) { if (x.items.every((i) => catInfo(i.category).name === 'Bills')) continue; const k = x.store || 'No store', v = storeMap.get(k) || { name: k, visits: 0, t: 0 }; v.visits++; v.t = r2(v.t + sum(x.items, 'price') + sum(x.taxes, 'tax')); storeMap.set(k, v); }
+    const stores = [...storeMap.values()].sort((a, b) => b.visits - a.visits || b.t - a.t);
+    const itemMap = new Map();
+    for (const p of ps) { if (isSubCharge(p) || p.price <= 0) continue; const k = itemKey(p.item); if (!k) continue; const v = itemMap.get(k) || { name: itemName(p.item), n: 0, t: 0 }; v.n += itemQty(p.item); v.t = r2(v.t + p.price); itemMap.set(k, v); }
+    const topItem = [...itemMap.values()].sort((a, b) => b.n - a.n || b.t - a.t)[0];
+    const biggest = slips.map((x) => ({ x, t: r2(sum(x.items, 'price') + sum(x.taxes, 'tax')) })).sort((a, b) => b.t - a.t)[0];
+    const people = scopeId() ? [] : profiles.map((pr) => ({ p: pr, t: r2(sum(ps.filter((x) => x.profile_id === pr.id), 'price') + sum(ts.filter((x) => x.profile_id === pr.id), 'tax')) })).filter((x) => x.t > 0).sort((a, b) => b.t - a.t);
+    const months = kind === 'year' ? MONTHS.map((m, i) => { const k = `${key}-${String(i + 1).padStart(2, '0')}`; return { name: m, k, t: r2(sum(ps.filter((p) => p.date.slice(0, 7) === k), 'price') + sum(ts.filter((t) => t.date.slice(0, 7) === k), 'tax')) }; }) : [];
+    const dow = [0, 0, 0, 0, 0, 0, 0];
+    for (const p of ps) if (!isSubCharge(p) && p.price > 0) dow[parseIso(p.date).getDay()] += p.price;
+    const regret = ps.filter((p) => p.feel === -1), worth = ps.filter((p) => p.feel === 1);
+    return { kind, key, label: kind === 'year' ? key : fmtMonth(key), prevLabel: kind === 'year' ? prevKey : MONTHS[+prevKey.slice(5, 7) - 1], total, prevTotal, days, perDay: total / days,
+      receipts: slips.length, stores, cats, catSum, topItem, biggest, people, months, dow, ns: noSpend(from, end), regret: sum(regret, 'price'), worth: sum(worth, 'price'), rated: regret.length + worth.length, badges: badgeList() };
+  }
+  function reviewSlides(r) {
+    const out = [];
+    const slide = (color, kicker, big, sub, extra) => ({ color, kicker, big, sub, extra });
+    const change = r.prevTotal > 0 ? (r.total - r.prevTotal) / r.prevTotal : null;
+    out.push(slide('gold', r.kind === 'year' ? 'Your year in receipts' : 'Your month in receipts', r.label, `${plural(r.receipts, 'receipt')} from ${plural(r.stores.length, 'store')}. Here\u2019s how it went.`));
+    out.push(slide('ink', 'You spent', money(r.total), `About ${money(r.perDay)} a day${change == null ? '.' : `, ${Math.abs(Math.round(change * 100))}% ${change > 0 ? 'more' : 'less'} than ${r.prevLabel}.`}`));
+    if (r.cats.length) out.push(slide('green', 'Most of it went to', r.cats[0].name, `${money(r.cats[0].t)}, ${pct(r.cats[0].t, r.catSum)}% of everything before tax.`,
+      h('div', { class: 'st-bars' }, r.cats.slice(0, 4).map((x) => h('div', { class: 'st-bar' }, h('span', { text: x.name }), h('i', { style: { width: Math.max(6, (x.t / r.cats[0].t) * 100) + '%' } }), h('b', { class: 'mono', text: moneyWhole(x.t) }))))));
+    if (r.stores.length) out.push(slide('teal', r.stores[0].visits > 1 ? 'Your regular' : 'Where you shopped', r.stores[0].name, r.stores[0].visits > 1 ? `${plural(r.stores[0].visits, 'visit')}, ${money(r.stores[0].t)} in all.` : `${money(r.stores[0].t)}.`,
+      r.stores.length > 1 ? h('ol', { class: 'st-list' }, r.stores.slice(1, 4).map((x) => h('li', null, h('span', { text: x.name }), h('b', { text: plural(x.visits, 'visit') })))) : null));
+    if (r.topItem && r.topItem.n > 1) out.push(slide('pink', 'You couldn\u2019t get enough of', r.topItem.name, `${r.topItem.n} times, ${money(r.topItem.t)} in all.`));
+    if (r.biggest) out.push(slide('orange', 'Biggest receipt', money(r.biggest.t), `${r.biggest.x.store || 'No store'}, ${fmtLong(r.biggest.x.date)}.`));
+    if (r.people.length > 1) out.push(slide('blue', 'Who spent what', r.people[0].p.name, `spent the most: ${money(r.people[0].t)}.`,
+      h('div', { class: 'st-bars' }, r.people.map((x) => h('div', { class: 'st-bar', c: colorVar(x.p.color) }, h('span', { text: x.p.name }), h('i', { style: { width: Math.max(6, (x.t / r.people[0].t) * 100) + '%' } }), h('b', { class: 'mono', text: moneyWhole(x.t) }))))));
+    if (r.kind === 'year') {
+      const startK = (firstReceiptDay() || '9999').slice(0, 7), nowK = thisMonth();
+      const live = r.months.filter((m) => m.t > 0 && m.k > startK && m.k < nowK);
+      if (live.length > 1) {
+        const lo = live.slice().sort((a, b) => a.t - b.t)[0], hi = live.slice().sort((a, b) => b.t - a.t)[0], max = hi.t;
+        out.push(slide('violet', 'Your lightest month', lo.name, `${money(lo.t)}. ${hi.name} was the biggest at ${money(hi.t)}.`,
+          h('div', { class: 'st-months', 'aria-hidden': 'true' }, r.months.map((m) => h('span', { class: m === lo ? 'lo' : m === hi ? 'hi' : '' }, h('i', { style: { height: Math.max(3, (m.t / max) * 100) + '%' } }), h('small', { text: m.name[0] }))))));
+      }
+    } else {
+      const d = r.dow.indexOf(Math.max(...r.dow));
+      if (r.dow[d] > 0) out.push(slide('violet', 'Your big spending day', ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][d], `${money(r.dow[d])} of the month went out on ${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][d]}.`));
+    }
+    if (r.ns && r.ns.days > 0) out.push(slide('green', 'Quiet days', plural(r.ns.free, 'no-spend day'), r.ns.best > 1 ? `Your longest run was ${r.ns.best} days in a row.` : 'Bills and subscriptions don\u2019t count.'));
+    if (r.rated >= 3) out.push(slide('violet', 'Worth it?', r.regret > 0 ? money(r.regret) : 'No regrets', r.regret > 0 ? `of things you regret buying, next to ${money(r.worth)} that was worth it.` : `Everything you rated, ${money(r.worth)}, was worth it.`));
+    const got = r.badges.filter((b) => b.earned);
+    if (got.length) out.push(slide('gold', 'Badges', `${got.length} of ${r.badges.length}`, got.length === r.badges.length ? 'Every single one.' : 'Keep going for the rest.',
+      h('div', { class: 'st-badges' }, got.slice(0, 8).map((b) => h('span', { class: 'badge-stamp', title: b.name }, icon(b.icon))))));
+    out.push({ summary: true, color: 'paper' });
+    return out;
+  }
+  let story = null;
+  function openReview(kind, key) {
+    const r = scoped(() => reviewStats(kind, key));
+    if (!r.receipts) { toast(`No receipts in ${r.label} yet.`); return; }
+    story = { r, slides: reviewSlides(r), i: 0, paused: false, timer: 0 };
+    closeSheets();
+    $('story').hidden = false;
+    document.documentElement.classList.add('story-open');
+    for (const el of [$('app'), document.querySelector('.top'), $('side'), $('open-add')]) if (el) el.inert = true;
+    $('story-label').textContent = (kind === 'year' ? `${key} in review` : `${fmtMonth(key)} in review`) + (scopeId() ? ` · ${profileById(scopeId()).name}` : '');
+    $('story-bars').replaceChildren(...story.slides.map(() => h('span', null, h('i'))));
+    drawStory();
+    $('story-close').focus({ preventScroll: true });
+  }
+  function closeStory() {
+    if (!story) return;
+    clearTimeout(story.timer); story = null;
+    $('story').hidden = true;
+    document.documentElement.classList.remove('story-open');
+    for (const el of [$('app'), document.querySelector('.top'), $('side'), $('open-add')]) if (el) el.inert = false;
+    maybeAskReview();
+  }
+  function storyGo(d) {
+    if (!story) return;
+    const i = story.i + d;
+    if (i < 0) return;
+    if (i >= story.slides.length) { closeStory(); return; }
+    story.i = i; haptic('tick'); drawStory();
+  }
+  function drawStory() {
+    const { slides, i, r } = story, sl = slides[i];
+    clearTimeout(story.timer);
+    [...$('story-bars').children].forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'now' : ''; });
+    const stage = $('story-stage');
+    const card = $('story').querySelector('.story-card');
+    card.dataset.color = sl.color;
+    if (sl.summary) {
+      const rows = [['Spent', money(r.total)], ['Receipts', String(r.receipts)], r.cats[0] && ['Top category', r.cats[0].name], r.stores[0] && ['Top store', r.stores[0].name],
+        r.topItem && r.topItem.n > 1 && ['Most bought', r.topItem.name], r.ns && ['No-spend days', String(r.ns.free)], ['Badges', `${r.badges.filter((b) => b.earned).length} of ${r.badges.length}`]].filter(Boolean);
+      stage.replaceChildren(h('div', { class: 'st-slide st-summary' },
+        h('div', { class: 'st-receipt' },
+          h('div', { class: 'mr-top' }, h('span', { text: 'TILLY' }), h('span', { text: r.label.toUpperCase() })),
+          rows.map(([a, b]) => h('div', { class: 'mr-row' }, h('span', { text: a }), h('span', { text: b }))),
+          h('div', { class: 'mr-rule' }), h('div', { class: 'barcode' })),
+        h('div', { class: 'st-actions' },
+          h('button', { class: 'btn primary', type: 'button', onclick: () => shareReview(r) }, icon('share'), 'Share'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: closeStory }, 'Done'))));
+    } else {
+      stage.replaceChildren(h('div', { class: 'st-slide' + (reduceMotion ? '' : ' in') },
+        h('p', { class: 'st-kicker', text: sl.kicker }),
+        h('p', { class: 'st-big' + (String(sl.big).length > 14 ? ' long' : ''), text: sl.big }),
+        h('p', { class: 'st-sub', text: sl.sub }),
+        sl.extra || null));
+    }
+    $('story').classList.toggle('last', !!sl.summary);
+    if (!reduceMotion && !sl.summary && !story.paused) story.timer = setTimeout(() => storyGo(1), 6500);
+  }
+  $('story-next').addEventListener('click', () => storyGo(1));
+  $('story-prev').addEventListener('click', () => storyGo(-1));
+  $('story-close').addEventListener('click', closeStory);
+  // hold to pause, like other story viewers
+  $('story-stage').addEventListener('pointerdown', () => { if (story) { story.paused = true; clearTimeout(story.timer); $('story').classList.add('paused'); } });
+  window.addEventListener('pointerup', () => { if (story && story.paused) { story.paused = false; $('story').classList.remove('paused'); drawStory(); } });
+  document.addEventListener('keydown', (e) => {
+    if (!story) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'ArrowRight') { stop(); storyGo(1); } else if (e.key === 'ArrowLeft') { stop(); storyGo(-1); } else if (e.key === 'Escape') { stop(); closeStory(); }
+  }, true);
+  // a picture of the summary receipt, to share anywhere
+  async function reviewImage(r) {
+    const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    if (!g.roundRect) g.roundRect = function (x, y, w, hh) { this.rect(x, y, w, hh); };
+    try { await document.fonts.ready; } catch {}
+    g.fillStyle = '#121216'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#E8B04B'; g.beginPath(); g.roundRect(120, 110, 840, 200, 44); g.fill();
+    g.fillStyle = '#070709'; g.beginPath(); g.roundRect(140, 150, 800, 26, 13); g.fill();
+    const px = 170, pw = 740, py = 163, rowsData = [['Spent', money(r.total)], ['Receipts', String(r.receipts)], r.cats[0] && ['Top category', r.cats[0].name], r.stores[0] && ['Top store', r.stores[0].name],
+      r.topItem && r.topItem.n > 1 && ['Most bought', r.topItem.name], r.ns && ['No-spend days', String(r.ns.free)], ['Badges', `${r.badges.filter((b) => b.earned).length} of ${r.badges.length}`]].filter(Boolean);
+    const ph = 330 + rowsData.length * 74;
+    g.fillStyle = '#F3EFE6'; g.fillRect(px, py, pw, ph);
+    g.fillStyle = '#121216';
+    for (let x = px; x < px + pw; x += 28) { g.beginPath(); g.arc(x + 14, py + ph, 14, 0, Math.PI); g.fill(); }
+    g.fillStyle = '#17130B'; g.font = '500 30px "DM Mono", ui-monospace, monospace'; g.textBaseline = 'alphabetic';
+    g.fillText('TILLY', px + 50, py + 80); const lab = r.label.toUpperCase(); g.fillText(lab, px + pw - 50 - g.measureText(lab).width, py + 80);
+    g.font = '800 92px "Bricolage Grotesque", system-ui, sans-serif'; g.fillText(r.kind === 'year' ? 'Year in review' : 'Month in review', px + 48, py + 190, pw - 96);
+    g.font = '500 38px "DM Mono", ui-monospace, monospace';
+    let y = py + 290;
+    for (const [a, b] of rowsData) {
+      g.fillStyle = '#5C5A63'; g.fillText(a, px + 50, y);
+      g.fillStyle = '#17130B'; const t = String(b).length > 18 ? String(b).slice(0, 17) + '…' : String(b); g.fillText(t, px + pw - 50 - g.measureText(t).width, y);
+      y += 74;
+    }
+    g.strokeStyle = '#B9B3A6'; g.setLineDash([10, 10]); g.lineWidth = 3; g.beginPath(); g.moveTo(px + 50, y - 40); g.lineTo(px + pw - 50, y - 40); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#17130B'; for (let x = px + 60, k = 0; x < px + pw - 60; k++) { const w = [3, 7, 2, 5, 9, 3][k % 6]; g.fillRect(x, y - 10, w, 60); x += w + [5, 3, 7, 4][k % 4]; }
+    g.fillStyle = '#E8B04B'; g.font = '700 40px "Figtree", system-ui, sans-serif'; const f = 'Made with Tilly'; g.fillText(f, (W - g.measureText(f).width) / 2, H - 70);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  async function shareReview(r) {
+    const text = `My ${r.label} in receipts: ${money(r.total)} across ${plural(r.receipts, 'receipt')}${r.cats[0] ? `, mostly ${r.cats[0].name.toLowerCase()}` : ''}. Made with Tilly.`;
+    try {
+      const blob = await reviewImage(r);
+      const file = new File([blob], `tilly-${r.key}-review.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+      if (NATIVE && Share) { await Share.share({ title: `${r.label} in review`, text }); return; }
+      const url = URL.createObjectURL(blob), a = h('a', { href: url, download: file.name });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast('Picture downloaded');
+    } catch (e) { if (!/abort|cancel/i.test(String(e && (e.name || e.message)))) toast("Couldn't share right now."); }
+  }
+  // the year's review shows on Home in December and January
+  function reviewBanner() {
+    const now = new Date(), m = now.getMonth();
+    if (m !== 11 && m !== 0) return null;
+    const y = String(m === 0 ? now.getFullYear() - 1 : now.getFullYear());
+    if (!purchases.some((p) => p.date.slice(0, 4) === y)) return null;
+    if (ls.get('tilly-review-hide') === y + ':' + (userId() || mode)) return null;
+    const el = h('section', { class: 'card review-banner' },
+      h('button', { class: 'x small', type: 'button', 'aria-label': 'Hide', text: '×', onclick: (e) => { e.stopPropagation(); ls.set('tilly-review-hide', y + ':' + (userId() || mode)); el.remove(); } }),
+      h('p', { class: 'rb-kicker', text: 'Your year in receipts' }),
+      h('p', { class: 'rb-big', text: y }),
+      h('button', { class: 'btn primary small', type: 'button', onclick: () => openReview('year', y) }, icon('spark'), 'Watch it'));
+    return el;
+  }
+  function lookBackCard() {
+    const y = month === 'all' ? iso(new Date()).slice(0, 4) : month.slice(0, 4);
+    const mk = month === 'all' ? prevMonthKey(thisMonth()) : month;
+    return cardI('Look back', 'A short story of your spending, one screen at a time, with a picture to share at the end.',
+      h('div', { class: 'look-back' },
+        h('button', { class: 'btn primary', type: 'button', onclick: () => openReview('year', y) }, icon('spark'), `${y} in review`),
+        h('button', { class: 'btn ghost', type: 'button', onclick: () => openReview('month', mk) }, `${MONTHS[+mk.slice(5, 7) - 1]} in review`)));
+  }
+
+  // ---------- HEADS UP: returns closing, warranties ending, scans to check ----------
+  function homeAlerts() {
+    const slips = buildSlips(purchases, taxes).filter((x) => x.meta);
+    const rows = [];
+    for (const x of slips) {
+      const m = x.meta;
+      if (m.needs_check) rows.push({ x, n: -1, text: 'Scan to check', sub: x.store || 'Receipt', kind: 'warn' });
+      if (m.return_by && daysLeft(m.return_by) >= 0 && daysLeft(m.return_by) <= 7) rows.push({ x, n: daysLeft(m.return_by), text: `Return ${leftText(m.return_by)}`, sub: x.store, kind: 'hot' });
+      if (m.warranty_until && daysLeft(m.warranty_until) >= 0 && daysLeft(m.warranty_until) <= 30) rows.push({ x, n: daysLeft(m.warranty_until), text: `Warranty ${leftText(m.warranty_until)}`, sub: x.store, kind: '' });
+    }
+    if (!rows.length) return null;
+    rows.sort((a, b) => a.n - b.n);
+    return h('section', { class: 'card alerts' },
+      h('div', { class: 'where-head' }, h('b', { text: 'Heads up' }), h('button', { class: 'link', type: 'button', text: 'Returns', onclick: () => setTab('returns') })),
+      rows.slice(0, 3).map((r) => h('button', { type: 'button', class: 'alert-row ' + r.kind, onclick: () => openReceipt(r.x) },
+        icon(r.kind === 'warn' ? 'alert' : r.kind === 'hot' ? 'calendar' : 'shield'), h('span', null, h('b', { text: r.text }), h('small', { text: `${r.sub || 'Receipt'} · ${fmtDate(r.x.date)}` })), icon('chev'))),
+      rows.length > 3 ? h('p', { class: 'fine left', text: `and ${rows.length - 3} more` }) : null);
+  }
+
+  // ---------- REMINDERS: subscriptions about to renew, returns closing, warranties ending (phone apps) ----------
+  const ALERT_IDS = 'tilly-alert-ids';
+  const alertPrefs = () => ({ renew: Number(ls.get('tilly-renew-days') || 0), returns: ls.get('tilly-return-alerts') !== 'off' });
+  async function askAlertsPermission() {
+    if (!Notes || !alertPrefs().returns) return;
+    try { const st = await Notes.checkPermissions(); if (st.display !== 'granted') await Notes.requestPermissions(); } catch {}
+    scheduleAlerts();
+  }
+  let alertsT = 0;
+  function scheduleAlerts() { clearTimeout(alertsT); alertsT = setTimeout(scheduleAlertsNow, 800); }
+  async function scheduleAlertsNow() {
+    if (!Notes || mode !== 'remote' || !loaded) return;
+    try {
+      const old = JSON.parse(ls.get(ALERT_IDS) || '[]');
+      if (old.length) await Notes.cancel({ notifications: old.map((id) => ({ id })) }).catch(() => {});
+      ls.set(ALERT_IDS, '[]');
+      const st = await Notes.checkPermissions().catch(() => ({ display: 'denied' }));
+      if (st.display !== 'granted') return;
+      const prefs = alertPrefs(), now = Date.now(), list = [];
+      const at = (d) => { const x = parseIso(d); x.setHours(9, 0, 0, 0); return x; };
+      const add = (id, d, title, body) => { const when = at(d); if (when.getTime() > now + 60e3 && when.getTime() < now + 400 * 864e5) list.push({ id: 7000 + (parseInt(stableId(id).replace(/-/g, '').slice(0, 7), 16) % 900000), title, body, schedule: { at: when, allowWhileIdle: true } }); };
+      if (prefs.returns) for (const x of buildSlips(purchases, taxes)) {
+        const m = x.meta; if (!m) continue;
+        if (m.return_by) {
+          add('ret3|' + x.receipt, addDays(m.return_by, -3), `Return window closes in 3 days`, `${x.store || 'A receipt'} from ${fmtDate(x.date)}: the last day to return is ${fmtFull(m.return_by)}.`);
+          add('ret1|' + x.receipt, addDays(m.return_by, -1), 'Last day to return is tomorrow', `${x.store || 'A receipt'} from ${fmtDate(x.date)}.`);
+        }
+        if (m.warranty_until) {
+          add('war30|' + x.receipt, addDays(m.warranty_until, -30), 'A warranty ends in a month', `${x.store || 'A receipt'} from ${fmtFull(x.date)}: covered until ${fmtFull(m.warranty_until)}.`);
+          add('war7|' + x.receipt, addDays(m.warranty_until, -7), 'A warranty ends in a week', `${x.store || 'A receipt'} from ${fmtFull(x.date)}: covered until ${fmtFull(m.warranty_until)}.`);
+        }
+      }
+      if (prefs.renew) for (const sub of subscriptions.filter((x) => x.active)) {
+        const next = nextRenewal(sub); if (!next) continue;
+        add('sub|' + sub.id + '|' + next, addDays(next, -prefs.renew), `${sub.name} renews ${prefs.renew === 1 ? 'tomorrow' : `in ${prefs.renew} days`}`, `${money(sub.amount)} on ${fmtFull(next)}. Cancel before then if you don't need it.`);
+      }
+      list.sort((a, b) => a.schedule.at - b.schedule.at);
+      const keep = list.slice(0, 48); // phones only hold so many scheduled notifications
+      if (keep.length) await Notes.schedule({ notifications: keep });
+      ls.set(ALERT_IDS, JSON.stringify(keep.map((x) => x.id)));
+    } catch (e) { console.error('alerts', e); }
+  }
+  // a subscription's next renewal on or after today
+  function nextRenewal(sub) {
+    if (!sub.start_date) return null;
+    const today = iso(new Date());
+    let d = sub.start_date, guard = 0;
+    while (d < today && guard++ < 1000) d = sub.cadence === 'weekly' ? addDays(d, 7) : sub.cadence === 'yearly' ? addYears(d, 1) : (() => { const x = parseIso(sub.start_date), n = parseIso(d); const t = new Date(n.getFullYear(), n.getMonth() + 1, 1); t.setDate(Math.min(x.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return iso(t); })();
+    return d;
+  }
+
+  // ---------- small touches: haptics, asking for a store rating ----------
+  const HapticsP = plugin('Haptics');
+  function haptic(kind) {
+    if (!HapticsP) return;
+    try {
+      if (kind === 'success') HapticsP.notification({ type: 'SUCCESS' });
+      else if (kind === 'tick') HapticsP.selectionChanged ? HapticsP.selectionStart().then(() => HapticsP.selectionChanged()).then(() => HapticsP.selectionEnd()).catch(() => {}) : null;
+      else HapticsP.impact({ style: 'LIGHT' });
+    } catch {}
+  }
+  // The App Store and Google Play show their own rating popup, and decide themselves how often.
+  // Tilly asks at good moments only: after a saved receipt or a finished review, once it's been used a while.
+  const ReviewP = STORE === 'appstore' || STORE === 'play' ? plugin('InAppReview') : null;
+  function maybeAskReview() {
+    if (!ReviewP || mode !== 'remote' || !loaded) return;
+    const k = 'tilly-rate-' + userId(), first = Number(ls.get('tilly-first-use') || Date.now()), last = Number(ls.get(k) || 0);
+    if (!ls.get('tilly-first-use')) ls.set('tilly-first-use', String(first));
+    const n = buildSlips(purchases, taxes).filter((x) => !(x.items.length && x.items.every(isSubCharge))).length;
+    if (n < 8 || Date.now() - first < 3 * 864e5 || Date.now() - last < 120 * 864e5) return;
+    ls.set(k, String(Date.now()));
+    setTimeout(() => { ReviewP.requestReview().catch(() => {}); }, 1600);
+  }
+  // Rate Tilly in Help opens the store page: Apple and Google both say not to call their popup from a button,
+  // since they may quietly show nothing. Put the number from Tilly's App Store link here once it's listed.
+  const APP_STORE_ID = '';
+  const RATE_URL = STORE === 'play' ? 'https://play.google.com/store/apps/details?id=io.github.tanishqisawesome.tilly'
+    : STORE === 'appstore' && APP_STORE_ID ? `https://apps.apple.com/app/id${APP_STORE_ID}?action=write-review` : null;
+  function openRatePage() {
+    if (!RATE_URL) return;
+    if (Browser) Browser.open({ url: RATE_URL }).catch(() => window.open(RATE_URL, '_blank', 'noopener'));
+    else window.open(RATE_URL, '_blank', 'noopener');
+  }
+  function afterReceiptSaved() { setTimeout(checkBadges, 900); }
+
+  // ---------- APP LOCK: Face ID, Touch ID or fingerprint (phone apps) ----------
+  const BioP = NATIVE ? plugin('NativeBiometric') : null;
+  const lockKey = () => 'tilly-lock-' + userId();
+  let bio = null, lockHiddenAt = 0;
+  async function bioCheck() {
+    if (!BioP) return null;
+    try { const r = await BioP.isAvailable({ useFallback: true }); bio = r && r.isAvailable ? r : null; } catch { bio = null; }
+    return bio;
+  }
+  const bioName = () => (!bio ? 'Face ID or fingerprint' : bio.biometryType === 2 ? 'Face ID' : bio.biometryType === 1 ? 'Touch ID' : bio.biometryType === 4 ? 'Face unlock' : 'Fingerprint');
+  const lockOn = () => mode === 'remote' && !!BioP && !!userId() && ls.get(lockKey()) === '1';
+  function showLock(prompt) {
+    if (!lockOn() || !$('lock').hidden) return;
+    $('lock').hidden = false; $('lock-msg').textContent = '';
+    document.documentElement.classList.add('locked');
+    for (const el of [$('app'), $('auth'), document.querySelector('.top'), $('side'), $('open-add')]) if (el) el.inert = true;
+    if (prompt) unlockNow();
+  }
+  function hideLock() {
+    $('lock').hidden = true;
+    document.documentElement.classList.remove('locked');
+    for (const el of [$('app'), $('auth'), document.querySelector('.top'), $('side'), $('open-add')]) if (el) el.inert = false;
+  }
+  let unlocking = false;
+  async function unlockNow() {
+    if (unlocking) return; unlocking = true;
+    try { await BioP.verifyIdentity({ reason: 'Unlock Tilly', title: 'Unlock Tilly', subtitle: '', description: '', useFallback: true, fallbackTitle: 'Use passcode' }); hideLock(); haptic('light'); }
+    catch { $('lock-msg').textContent = 'Not unlocked. Tap Unlock to try again.'; }
+    finally { unlocking = false; }
+  }
+  $('lock-go').addEventListener('click', unlockNow);
+  $('stamp-see').addEventListener('click', () => { $('stamp').hidden = true; setTab('badges'); });
+  $('lock-out').addEventListener('click', async () => { hideLock(); await signOut(); });
+  // the app switcher shows the lock screen, not your spending; coming back within a minute needs no unlock
+  document.addEventListener('visibilitychange', () => {
+    if (!lockOn() || $('app').hidden) return;
+    if (document.visibilityState === 'hidden') { lockHiddenAt = Date.now(); showLock(false); }
+    else if (!$('lock').hidden) { if (Date.now() - lockHiddenAt < 60e3) hideLock(); else unlockNow(); }
+  });
+  async function setLock(on) {
+    if (on) {
+      if (!(await bioCheck())) { toast(`Set up ${bioName()} in your phone's settings first.`); return; }
+      try { await BioP.verifyIdentity({ reason: 'Turn on the app lock', title: 'Turn on the app lock', useFallback: true }); }
+      catch { toast('The lock stays off.'); return; }
+      ls.set(lockKey(), '1'); toast(`Tilly now opens with ${bioName()}.`);
+    } else { ls.del(lockKey()); toast('App lock is off.'); }
+    render();
+  }
+
+  // ---------- THEME: dark, light or follow the phone ----------
+  const themePref = () => ls.get('tilly-theme') || 'dark';
+  const lightMq = window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  // phone apps: the clock and battery icons switch too, or they'd be white on the light theme
+  const BarsP = plugin('SystemBars');
+  function applyTheme() {
+    const t = themePref(), light = t === 'light' || (t === 'auto' && lightMq && lightMq.matches);
+    const root = document.documentElement;
+    if (light) root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
+    const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', light ? '#F3F3F6' : '#121216');
+    const cs = document.querySelector('meta[name="color-scheme"]'); if (cs) cs.setAttribute('content', light ? 'light' : 'dark');
+    if (BarsP) Promise.resolve().then(() => BarsP.setStyle({ style: light ? 'LIGHT' : 'DARK' })).catch(() => {});
+  }
+  if (lightMq && lightMq.addEventListener) lightMq.addEventListener('change', () => { if (themePref() === 'auto') applyTheme(); });
+  applyTheme();
 
   // ---------- shared view pieces ----------
   const avatar = (name, c, cls = '') => h('span', { class: 'avatar ' + cls, c, text: initial(name), 'aria-hidden': 'true' });
@@ -681,25 +1524,55 @@
     if (onChange) sel.addEventListener('change', () => onChange(sel.value));
     return sel;
   }
+  // One slip per receipt: rows that share a receipt id, even when its items are split between people.
+  // Older rows without an id group by date, store and person; subscription charges by charge.
+  const legacyKey = (x) => `${x.date}|${x.store || ''}|${x.profile_id}`;
+  const rowRid = (x) => (x.receipt && !String(x.receipt).startsWith('sub:') ? String(x.receipt) : '');
+  const rowKey = (x) => (rowRid(x) ? 'r:' + rowRid(x) : x.receipt ? `s:${x.receipt}|${x.date}` : 'k:' + legacyKey(x));
   function buildSlips(ps, ts) {
-    const m = new Map();
-    const key = (x) => `${x.date}|${x.store || ''}|${x.profile_id}`;
-    const get = (x) => m.get(key(x)) || (m.set(key(x), { date: x.date, store: x.store || '', profile_id: x.profile_id, items: [], taxes: [] }), m.get(key(x)));
-    for (const p of ps) get(p).items.push(p);
-    for (const t of ts) get(t).taxes.push(t);
+    const m = new Map(), firstByKey = new Map();
+    const make = (k, x) => {
+      const s = { key: k, receipt: rowRid(x) || null, date: x.date, store: x.store || '', profile_id: x.profile_id, items: [], taxes: [] };
+      m.set(k, s); if (!firstByKey.has(legacyKey(x))) firstByKey.set(legacyKey(x), s);
+      return s;
+    };
+    for (const p of ps) { const k = rowKey(p); (m.get(k) || make(k, p)).items.push(p); }
+    for (const t of ts) {
+      const k = rowKey(t);
+      // a tax saved without a receipt id belongs with its items
+      const s = m.get(k) || (!rowRid(t) && firstByKey.get(legacyKey(t))) || make(k, t);
+      s.taxes.push(t);
+    }
+    for (const s of m.values()) {
+      const spent = new Map();
+      for (const x of s.items) spent.set(x.profile_id, (spent.get(x.profile_id) || 0) + x.price);
+      for (const x of s.taxes) if (!spent.has(x.profile_id)) spent.set(x.profile_id, 0);
+      s.people = [...spent.keys()].sort((a, b) => spent.get(b) - spent.get(a));
+      if (s.people.length > 1) s.profile_id = s.people[0];
+      s.meta = metaFor(s.receipt);
+    }
     return [...m.values()].sort((a, b) => b.date.localeCompare(a.date) || a.store.localeCompare(b.store));
+  }
+  // the whole receipt, even when only one person's part of a split receipt is on screen
+  function fullSlip(s) {
+    if (!s.receipt) return s;
+    return buildSlips(purchases.filter((p) => p.receipt === s.receipt), taxes.filter((t) => t.receipt === s.receipt))[0] || s;
   }
   // On the Receipts tab, receipts start folded to one line; tap one to see its items.
   const openSlips = new Set();
-  const slipKey = (s) => `${s.date}|${s.store}|${s.profile_id}`;
+  const slipKey = (s) => s.key || `${s.date}|${s.store}|${s.profile_id}`;
   function slipEl(s, { compact = false, edit = false, fold = false } = {}) {
     const p = profileById(s.profile_id) || { name: '?', color: 'blue' };
     const it = sum(s.items, 'price'), tt = sum(s.taxes, 'tax'), c = colorVar(p.color);
     const key = slipKey(s), open = !fold || openSlips.has(key);
+    const split = (s.people || []).length > 1 && s.people.every((id) => profileById(id));
+    const whoEl = split
+      ? h('span', { class: 'who who-split' }, h('span', { class: 'dots' }, s.people.map((id) => dot(pColor(id)))), 'Split: ' + listNames(s.people.map((id) => profileById(id).name)))
+      : h('span', { class: 'who', c }, dot(c), p.name);
     const headKids = [avatar(s.store || '?', c),
       h('span', { class: 'slip-store', text: s.store || 'No store' }),
       h('span', { class: 'slip-total', text: money(r2(it + tt)) }),
-      h('span', { class: 'slip-meta' }, h('span', { class: 'who', c }, dot(c), p.name), h('span', { text: fmtLong(s.date) + (compact || fold ? ' · ' + plural(s.items.length, 'item') : '') }))];
+      h('span', { class: 'slip-meta' }, whoEl, h('span', { text: fmtLong(s.date) + (compact || fold ? ' · ' + plural(s.items.length, 'item') : '') }), ...slipPills(s))];
     const head = fold
       ? h('button', { type: 'button', class: 'slip-head', 'aria-expanded': String(open) }, ...headKids, h('span', { class: 'slip-chev', 'aria-hidden': 'true' }, icon('chev')))
       : h('div', { class: 'slip-head' }, ...headKids);
@@ -707,19 +1580,33 @@
     if (compact) return slip;
     const lines = h('div', { class: 'slip-lines' });
     for (const x of s.items.slice().sort((a, b) => String(a.item).localeCompare(String(b.item)))) {
-      const nm = h('span', { class: 'nm' }, h('span', { text: x.item }));
+      const nm = h('span', { class: 'nm' }, h('span', { class: 'nm-top' }, split ? dot(pColor(x.profile_id)) : null, h('span', { text: x.item }),
+        x.feel ? h('span', { class: 'feel-mark ' + (x.feel > 0 ? 'up' : 'down'), title: x.feel > 0 ? 'Worth it' : 'Regret', 'aria-label': x.feel > 0 ? 'Worth it' : 'Regret' }, icon(x.feel > 0 ? 'heart' : 'thumbdown')) : null));
       nm.append(edit
         ? catSelect(x.category, async (v) => { try { await db().setCategory(x.id, v); toast(`Moved to ${v}`); await refresh(); } catch { toast("Couldn't change the category."); } })
         : h('span', { class: 'tag', c: catInfo(x.category).c, text: catInfo(x.category).name }));
       lines.append(h('div', { class: 'slip-line' }, nm, h('span', { class: 'p' + (x.price < 0 ? ' neg' : ''), text: money(x.price) }), edit ? rmButton(() => db().deletePurchase(x.id)) : h('span')));
     }
-    for (const t of s.taxes) lines.append(h('div', { class: 'slip-line tax' }, h('span', { text: 'Tax' }), h('span', { class: 'p', text: money(t.tax) }), edit ? rmButton(() => db().deleteTax(t.id)) : h('span')));
+    // a split receipt has one tax line per person, marked like their items
+    const taxRows = split ? s.taxes.slice().sort((a, b) => s.people.indexOf(a.profile_id) - s.people.indexOf(b.profile_id)) : s.taxes;
+    for (const t of taxRows) {
+      const who = split ? profileById(t.profile_id) : null;
+      const label = who ? h('span', { class: 'nm-top' }, dot(pColor(t.profile_id)), h('span', { text: `${who.name}'s tax` })) : h('span', { text: 'Tax' });
+      lines.append(h('div', { class: 'slip-line tax' }, label, h('span', { class: 'p', text: money(t.tax) }), edit ? rmButton(() => db().deleteTax(t.id)) : h('span')));
+    }
     if (!s.partial) lines.append(h('div', { class: 'slip-line sum' + (s.taxes.length ? '' : ' tax') }, h('span', { text: 'Total' }), h('span', { class: 'p', text: money(r2(it + tt)) }), h('span')));
     if (edit && !s.partial) {
       const subOnly = s.items.length > 0 && s.items.every(isSubCharge);
       lines.append(h('div', { class: 'slip-actions' },
         subOnly ? h('span', { class: 'note', text: 'Added by a subscription' }) : h('button', { class: 'btn ghost small', onclick: () => openAdd(s) }, icon('edit'), 'Edit receipt'),
         armButton('danger-link', 'Delete receipt', 'Tap again to delete it', async () => { await db().deleteReceipt(s); toast('Receipt deleted'); await refresh(); })));
+    }
+    if (!edit && !s.partial && !(s.items.length && s.items.every(isSubCharge))) {
+      const m = s.meta;
+      lines.append(h('div', { class: 'slip-foot' },
+        m && m.note ? h('p', { class: 'slip-note', text: m.note }) : null,
+        m && m.tags && m.tags.length ? h('div', { class: 'tag-row' }, m.tags.map((t) => h('span', { class: 'rtag', text: t }))) : null,
+        h('button', { type: 'button', class: 'btn ghost small slip-details', onclick: () => openReceipt(s) }, icon('dots'), 'Details')));
     }
     slip.append(lines);
     if (fold) {
@@ -756,7 +1643,9 @@
         h('button', { class: 'x small', 'aria-label': 'Hide recap', text: '×', onclick: () => { ls.set('tilly-recap-seen', key + ':' + (userId() || mode)); el.remove(); } })),
       h('p', { class: 'recap-num', text: money(total) }),
       h('p', { class: 'note', text: parts.slice(0, 3).map((x) => `${x.p.name} ${money(x.t)}`).join(' · ') + (parts.length > 3 ? ' · …' : '') }),
-      h('button', { class: 'btn ghost small', style: { marginTop: '10px' }, text: `See ${MONTHS[last.getMonth()]}`, onclick: () => { month = key; setTab('spending'); } }));
+      h('div', { class: 'recap-actions' },
+        h('button', { class: 'btn ghost small', text: `See ${MONTHS[last.getMonth()]}`, onclick: () => { month = key; setTab('spending'); } }),
+        h('button', { class: 'btn ghost small', onclick: () => openReview('month', key) }, icon('spark'), 'In review')));
     return el;
   }
 
@@ -808,6 +1697,11 @@
         h('span', { class: 'w-value small', text: who ? `Give ${who.name} a budget` : 'Set a budget' }),
         h('span', { class: 'w-sub', text: who ? (isPro() ? `See what ${who.name} can spend each day.` : 'A budget for each person comes with Pro.') : 'See what you can spend each day.' })));
     }
+    const streak = streakNow();
+    if (streak >= 2) ws.push(h('button', { class: 'widget w-streak', onclick: () => setTab('badges') },
+      h('span', { class: 'w-label' }, icon('flame'), 'No-spend streak'),
+      h('span', { class: 'w-value' }, String(streak), h('small', { text: ' days' })),
+      h('span', { class: 'w-sub', text: 'Bills don\u2019t count. Keep it going.' })));
     const tips = visibleTips(), total = tips.reduce((t, x) => t + (x.save || 0), 0), top = tips.find((x) => x.save >= 1) || tips[0];
     ws.push(h('button', { class: 'widget w-save', onclick: () => setTab('save') },
       h('span', { class: 'w-label' }, icon('piggy'), 'Ways to save'),
@@ -832,7 +1726,8 @@
   function receiptRow(s) {
     const p = profileById(s.profile_id) || { name: '?', color: 'blue' }, c = colorVar(p.color);
     const total = r2(sum(s.items, 'price') + sum(s.taxes, 'tax'));
-    return h('button', { class: 'rrow', onclick: () => { query = (s.store || '').toLowerCase(); setTab('receipts'); } },
+    const subOnly = s.items.length && s.items.every(isSubCharge);
+    return h('button', { class: 'rrow', onclick: () => { if (subOnly) { query = (s.store || '').toLowerCase(); setTab('receipts'); } else openReceipt(s); } },
       avatar(s.store || '?', c),
       h('span', { class: 'rrow-main' }, h('b', { text: s.store || 'No store' }), h('small', null, h('span', { class: 'who', c }, dot(c), p.name), `${fmtDate(s.date)}, ${plural(s.items.length, 'item')}`)),
       h('span', { class: 'rrow-amt', text: money(total) }));
@@ -872,7 +1767,7 @@
     animateNumber(num, r2(items + tax));
     out.push(h('div', { class: 'home-grid' },
       h('div', { class: 'till' }, h('span', { class: 'till-slot', 'aria-hidden': 'true' }), h('div', { class: 'paper' }, receipt)),
-      h('div', { class: 'home-side' }, homeWidgets(), homeCategories(ps), recapCard())));
+      h('div', { class: 'home-side' }, reviewBanner(), homeAlerts(), homeWidgets(), homeCategories(ps), recapCard())));
 
     // on Everyone, a card for each person (tap one to open their tab)
     if (!who) out.push(h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: 'Who spent what' }), h('span', { class: 'note', text: 'Before tax' })));
@@ -893,17 +1788,21 @@
   }
 
   // ---------- RECEIPTS ----------
+  let rFilter = null; // null, 'check', or 'tag:Work'
   function receiptList() {
     const box = h('div', { class: 'slips', id: 'slip-list' });
-    const mine = (x) => inMonth(x.date) && (filterProfile === 'all' || x.profile_id === filterProfile);
+    const mine = (x) => (rFilter || inMonth(x.date)) && (filterProfile === 'all' || x.profile_id === filterProfile);
     let list = buildSlips(purchases.filter(mine), taxes.filter(mine));
+    if (rFilter === 'check') list = list.filter((x) => x.meta && x.meta.needs_check);
+    else if (rFilter) { const t = rFilter.slice(4); list = list.filter((x) => x.meta && (x.meta.tags || []).includes(t)); }
     if (query) list = list.map((s) => {
-      if (s.store.toLowerCase().includes(query)) return s;
+      const m = s.meta;
+      if (s.store.toLowerCase().includes(query) || (m && ((m.note || '').toLowerCase().includes(query) || (m.tags || []).some((t) => t.toLowerCase().includes(query))))) return s;
       const its = s.items.filter((i) => i.item.toLowerCase().includes(query) || catInfo(i.category).name.toLowerCase().includes(query));
       return its.length ? { ...s, items: its, taxes: [], partial: true } : null;
     }).filter(Boolean);
     const who = scopeId() && allData().profiles.find((p) => p.id === scopeId());
-    if (!list.length) box.append(h('div', { class: 'card empty', text: query ? 'No items match that search.' : who ? `No receipts for ${who.name} in ${fmtMonth(month)}. Tap + to add one.` : `No receipts in ${fmtMonth(month)}. Tap + to add one.` }));
+    if (!list.length) box.append(h('div', { class: 'card empty', text: query ? 'No items match that search.' : rFilter === 'check' ? 'Nothing to check. Every scan looks right.' : rFilter ? `No receipts tagged ${rFilter.slice(4)}.` : who ? `No receipts for ${who.name} in ${fmtMonth(month)}. Tap + to add one.` : `No receipts in ${fmtMonth(month)}. Tap + to add one.` }));
     const fold = !editing && !query && list.length > 2;
     for (const s of list) box.append(slipEl(s, { edit: editing, fold }));
     return box;
@@ -914,9 +1813,17 @@
     search.addEventListener('input', () => { query = search.value.trim().toLowerCase(); $('slip-list').replaceWith(receiptList()); });
     const mine = (x) => inMonth(x.date) && (filterProfile === 'all' || x.profile_id === filterProfile);
     const total = r2(sum(purchases.filter(mine), 'price') + sum(taxes.filter(mine), 'tax'));
+    // filters: scans to check and tags, each across every month
+    const checkN = buildSlips(purchases, taxes).filter((x) => x.meta && x.meta.needs_check && (filterProfile === 'all' || x.profile_id === filterProfile)).length;
+    const used = [...new Set(rmeta.flatMap((m) => m.tags || []))].sort();
+    if (rFilter === 'check' && !checkN) rFilter = null;
+    if (rFilter && rFilter !== 'check' && !used.includes(rFilter.slice(4))) rFilter = null;
+    const fchip = (key, label) => h('button', { type: 'button', class: 'chip' + (key === 'check' ? ' warn' : ''), 'aria-pressed': String(rFilter === key), text: label, onclick: () => { rFilter = rFilter === key ? null : key; render(); } });
+    const filters = checkN || used.length ? h('div', { class: 'chips rfilters', role: 'group', 'aria-label': 'Filter receipts' }, checkN ? fchip('check', `To check (${checkN})`) : null, used.map((t) => fchip('tag:' + t, t))) : null;
     return [
-      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s receipts` : 'Receipts' }), h('span', { class: 'note mono', text: money(total) + ' with tax' })),
+      h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: who ? `${who.name}'s receipts` : 'Receipts' }), h('span', { class: 'note mono', text: rFilter ? 'All months' : money(total) + ' with tax' })),
       h('div', { class: 'tools' }, search, h('button', { class: 'toggle', 'aria-pressed': String(editing), text: editing ? 'Done' : 'Edit', onclick: () => { editing = !editing; render(); } })),
+      filters,
       receiptList(),
     ];
   }
@@ -925,7 +1832,7 @@
   function viewInsights() {
     const ps = purchases.filter((p) => inMonth(p.date)), ts = taxes.filter((t) => inMonth(t.date));
     const who = scopeId() && profileById(scopeId());
-    const INS_TITLE = { save: 'Ways to save', spending: 'Spending', categories: 'Categories', stores: 'Stores & prices', months: 'Months & tax' };
+    const INS_TITLE = { save: 'Ways to save', spending: 'Spending', categories: 'Categories', stores: 'Stores & prices', months: 'Months & tax', badges: 'Streaks & badges' };
     const insHead = h('div', { class: 'section-head' }, h('h2', { class: 'section-title', text: INS_TITLE[insSeg] }), h('span', { class: 'note', text: (who ? who.name + ' · ' : '') + fmtMonth(month) }));
     if (!purchases.length) return [insHead, subNav('insights'), h('div', { class: 'card empty', text: who ? `${who.name}'s insights show up here once ${who.name} has a receipt.` : 'Insights show up here once you add a receipt.' })];
     const all = sum(ps, 'price');
@@ -945,7 +1852,7 @@
     else spanDays = month === thisKey ? now.getDate() : new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
     const perDay = spent / Math.max(1, spanDays);
     const inMonthDays = month === 'all' ? 0 : new Date(+month.slice(0, 4), +month.slice(5, 7), 0).getDate();
-    const receiptsN = new Set(ps.map((p) => p.receipt || `${p.date}|${p.store}|${p.profile_id}`)).size;
+    const receiptsN = new Set(ps.map(rowKey)).size;
     const delta = (cur, prev, label) => {
       if (!(prev > 0)) return null;
       const d = (cur - prev) / prev, up = d > 0.005, down = d < -0.005;
@@ -1064,11 +1971,12 @@
       h('span', { class: 'day-lbl', text: fmtDate(r.k) }))));
 
     const parts = {
-      save: () => [savingsCard()],
+      save: () => [savingsCard(), worthCard()],
+      badges: () => viewBadges(),
       spending: () => [overview, highlights, trend, cardI('By day', splitNote, drows.length ? days : h('p', { class: 'empty', text: `Nothing in ${fmtMonth(month)}.` }), legend())],
       categories: () => [cardI('By category', `Before tax${prevPs.length ? `, with the change from ${prevName}` : ''}. Tap a category to see what's in it.`, cats), buys],
       stores: () => [storeCard, priceTrackerCard()],
-      months: () => [cardI('Tax', 'Sales tax from receipts, kept separate from item totals.', stats), cardI('Month by month', 'With tax. Tap a month to view it.', months), reportCard],
+      months: () => [lookBackCard(), cardI('Tax', 'Sales tax from receipts, kept separate from item totals.', stats), cardI('Month by month', 'With tax. Tap a month to view it.', months), reportCard],
     };
     const reportCard = h('section', { class: 'card report-card' },
         h('div', { class: 'card-head' }, h('div', null, h('h2', { class: 'with-info' }, 'Monthly report', infoBtn(NATIVE ? 'Open Tilly on the web to save a report as a PDF.' : `A one-page summary of ${fmtMonth(month === 'all' ? thisMonth() : month)} to save as a PDF or print.`, 'About the monthly report'))), isPro() ? null : proChip()),
@@ -2635,8 +3543,7 @@
     if (pendingCount > 0) { toast(`${plural(pendingCount, 'change')} hasn't synced yet. Go online first, then try again.`); return; }
     const { error } = await sb.auth.signOut({ scope: 'global' });
     if (error && !isNetErr(error)) throw error;
-    clearLocalCopy();
-    if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
+    await leaveDevice(false);
     session = null; mode = null; drawOffline(); showAuth('in'); toast('Signed out on every device');
   }
 
@@ -2652,6 +3559,8 @@
     family: ['Open family sharing', () => setTab('family')], account: ['Open your account', () => setTab('account')], data: ['Open your data', () => setTab('data')],
     prefs: ['Open preferences', () => setTab('prefs')], save: ['See ways to save', () => setTab('save')], stores: ['Open stores and prices', () => setTab('stores')],
     tour: ['Take the tour', () => startTour()], support: ['Contact support', () => openSupport()],
+    returns: ['Open returns & warranties', () => setTab('returns')], badges: ['Open streaks & badges', () => setTab('badges')],
+    review: ['Watch your year in review', () => openReview('year', String(new Date().getFullYear()))],
     get_app: ['Get the app', () => openGetApp()], my_pro: ['Open Pro & invites', () => setTab('pro')], privacy: ['Read the Privacy Policy', () => openDoc('privacy')],
   };
   // [words that point to the answer, answer, screen to offer]. More specific questions come first: ties go to the earlier one.
@@ -2670,6 +3579,18 @@
     [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Help & support > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
     [['offline', 'internet', 'sync', 'another device', 'other devices', 'phone and computer', 'computer', 'no connection'], 'Tilly works offline. Anything you add waits on your device and syncs when you\'re back online. Sign in on any device and your receipts are there.', null],
     [['private', 'privacy', 'sell my data', 'ads', 'tracking', 'who can see', 'uploaded'], 'Your account only ever sees its own data. Receipt photos are read on your device and never uploaded, and Tilly has no ads and doesn\'t sell or track anything. The Privacy Policy, in Settings > Help & support, has the details.', 'privacy'],
+    [['return', 'return by', 'return window', 'return date', 'warranty', 'guarantee', 'exchange', 'take it back', 'bring it back'], 'Open a receipt and tap Details to set a return-by date (14, 30 or 90 days, or pick a date) and a warranty (1, 2 or 3 years). Returns & warranties in the menu lists them all, soonest first, and the phone app can remind you 3 days and 1 day before a return window closes. If a receipt prints its return policy, Tilly fills in the date when you scan it.', 'returns'],
+    [['split', 'split a receipt', 'split the bill', 'shared receipt', 'share a receipt', 'divide', 'who pays', 'roommate'], 'When you add a receipt, tap Split between people (you need 2 or more profiles), then pick who each item is for. Tax is shared out by what each person\'s items cost, and each person\'s tab shows only their part.', 'add_receipt'],
+    [['keep the photo', 'keep photo', 'save the photo', 'receipt photo', 'photo of the receipt', 'picture of the receipt', 'see the photo', 'original receipt', 'delete photo'], 'Leave "Keep this photo with the receipt" on when you add one, or open a receipt\'s Details to add a photo later. Photos stay on that device only: they\'re never uploaded, aren\'t in exports, and your family can\'t see them. Settings > Your data shows how much space they take and can delete them all.', 'data'],
+    [['tag', 'add a tag', 'label', 'note', 'add a note', 'memo', 'reimburse', 'reimbursable', 'expense report', 'tax deductible', 'deductible', 'work expense', 'business expense'], 'Open a receipt and tap Details to add a note and tags like Work, Gift, Tax-deductible or Reimbursable, or make your own. Search finds notes and tags, and the chips under the search show every receipt with a tag, from every month.', 'receipts'],
+    [['to check', 'check list', 'not sure', 'flagged', 'flag', 'doesn t add up', 'total doesn t match'], 'When Tilly isn\'t sure about a scan, like a total that doesn\'t add up or no date on the receipt, it goes on the to-check list. On Receipts, tap To check under the search, open the receipt, and fix anything with Edit receipt or tap Looks right.', 'receipts'],
+    [['regret', 'worth it', 'thumbs down', 'impulse', 'impulse buy', 'buyer s remorse', 'waste of money', 'wasted'], 'Mark items Worth it or Regret from a receipt\'s Details, or answer one at a time in Insights > Ways to save, under Worth it?. Tilly totals what you regret and what was worth it, so you can spot the buys to skip next time.', 'save'],
+    [['badge', 'streak', 'no spend', 'no spend day', 'achievement', 'stamp'], 'A no-spend day is one where you bought nothing (bills and subscriptions don\'t count). Insights > Streaks & badges shows your streak, a calendar of no-spend days and 15 badges to earn, like a week without spending or a full year of receipts.', 'badges'],
+    [['year in review', 'month in review', 'wrapped', 'recap', 'look back', 'my year', 'end of year', 'year end'], 'Insights > Months & tax opens your month and year in review: a quick story of what you spent, your top category and store, your biggest receipt, no-spend days and more, ending with a card you can share. In December and January it\'s on Home too.', 'review'],
+    [['dark mode', 'light mode', 'theme', 'white background', 'too dark', 'night mode', 'appearance'], 'Settings > Preferences > Theme switches between Dark, Light and Auto. Auto matches your phone or computer.', 'prefs'],
+    [['face id', 'touch id', 'fingerprint', 'lock', 'app lock', 'lock the app', 'biometric', 'passcode'], 'In the phone app, Settings > Account has a Face ID lock (or Touch ID or fingerprint, depending on your phone). Tilly then asks for it when it opens and after a minute away, and the app switcher shows a lock screen instead of your spending.', 'account'],
+    [['remind', 'remind me', 'reminder', 'notification', 'alert', 'before it renews'], 'In the phone app, Settings > Preferences has reminders: 1 or 3 days before a subscription renews, 3 days and 1 day before a return window closes, 30 and 7 days before a warranty ends, and a monthly one to add receipts.', 'prefs'],
+    [['rate', 'rating', 'rate the app', 'leave a review', 'app store review', 'stars'], 'Thank you! In the Google Play app (and the App Store app once it\'s listed), Settings > Help & support > Rate Tilly opens Tilly\'s store page, where you can leave a rating.'],
     [['wrong', 'misread', 'scanner', 'mistake', 'fix', 'edit', 'change a receipt', 'delete a receipt', 'delete', 'remove', 'correct', 'typo', 'duplicate'], 'Open Receipts, tap Edit, then tap a receipt to change any line, the date, the store or whose it is. You can delete a whole receipt there too. When scanning, a flat, well-lit receipt with the whole thing in the frame reads best.', 'receipts'],
     [['2 step', 'two step', '2fa', 'two factor', 'authenticator', 'hacked', 'hack', 'security', 'secure', 'safe', 'encrypt', 'encrypted', 'stolen'], 'Turn on 2-step sign-in in Settings, then Account. Signing in will also need a 6-digit code from an authenticator app, so a stolen password isn\'t enough. Your data is encrypted on the way to our servers and while it\'s stored, and each account only sees its own data or its family\'s.', 'account'],
     [['tab', 'everyone', 'separate', 'together', 'switch between', 'just mine', 'only mine', 'each person', 'per person'], 'The tabs under the header switch between people. Everyone shows the whole household together, and tapping a name shows only that person\'s receipts, totals, insights and budget on every screen.', null],
@@ -2681,7 +3602,7 @@
     [['where', 'went', 'money go', 'spent', 'spending', 'breakdown', 'category', 'categories', 'store', 'total', 'how much'], 'Insights shows where your money went, with a page each for Spending, Categories, Stores & prices, and Months & tax. Open them from the menu. On Home, Where it went shows your top categories and Who spent what shows each person.', 'insights'],
     [['save', 'saving', 'save money', 'spend less', 'cheaper', 'tip', 'cut', 'cut back', 'reduce', 'lower', 'groceries', 'eating out', 'insight'], 'Insights > Ways to save has tips from your own receipts, like fees to skip, categories running high and stores that charge more for the same thing, each with what it could save. A monthly budget in Plan helps too.', 'save'],
     [['pro', 'premium', 'upgrade', 'cost', 'how much is', 'trial', 'free trial', 'subscribe', 'worth it'], 'Tilly Pro adds every way to save, the price tracker, budgets for each category and person, unlimited profiles and goals, monthly reports and Pro colors. It\'s $2.99 a month or $24.99 a year in the US. On the website you can try it free for 14 days with no card.', 'pro'],
-    [['scan', 'photo', 'camera', 'picture', 'add', 'receipt', 'snap', 'type in', 'manually'], 'Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the store, date, items, prices and tax right on your device, and the photo never leaves it. Check each line, fix anything it misread, then tap Add receipt. You can also type items in yourself.', 'add_receipt'],
+    [['scan', 'photo', 'camera', 'picture', 'add', 'receipt', 'snap', 'type in', 'manually'], 'Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the store, date, items, prices and tax right on your device, and the photo never leaves it. Check each line, fix anything it misread, then tap Add receipt. You can also type items in yourself, and keep the photo with the receipt on that device.', 'add_receipt'],
     [['support', 'help', 'contact', 'bug', 'broken', 'problem', 'email', 'not working', 'crash', 'error', 'feedback'], 'If something isn\'t working, send us a message from Settings > Help & support > Contact support and we\'ll reply by email.', 'support'],
   ].map(([keys, a, act]) => [keys.map((k) => [new RegExp(`(^| )${k}(s|es|ed|ing|d)?( |$)`), k.includes(' ') ? 2 : 1]), a, act]);
   function guideAnswer(q) {
@@ -3062,7 +3983,8 @@
         NATIVE ? null : row('phone', 'Get the app', openGetApp),
         row('doc', 'Terms of Service', () => openDoc('terms')),
         row('shield', 'Privacy Policy', () => openDoc('privacy')),
-        row('info', 'Open-source licenses', () => openDoc('licenses'))),
+        row('info', 'Open-source licenses', () => openDoc('licenses')),
+        RATE_URL ? row('star', 'Rate Tilly', openRatePage) : null),
       h('p', { class: 'fine version', text: `Tilly ${APP_VERSION}${NATIVE ? ' · ' + (PLATFORM === 'ios' ? 'iPhone' : 'Android') + ' app' : ''}` }));
   }
   function viewSettings() {
@@ -3081,7 +4003,9 @@
         h('button', { class: 'btn primary', style: { marginTop: '14px' }, onclick: () => openProfileSheet(null) }, icon('plus'), 'New profile'));
     };
     const prefsCards = () => [
-      card('Appearance', null, accentRow()),
+      card('Appearance', null,
+        setRowI('Theme', 'Auto matches your phone or computer: light when it\u2019s set to light, dark when it\u2019s set to dark.', segPick('Theme', [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Auto']], themePref(), (k) => { ls.set('tilly-theme', k); applyTheme(); render(); })),
+        accentRow()),
       cardI('Preferences', 'Saved on this device.',
         setRowI('Currency', cur() === '$' ? 'Amounts are saved in US dollars. Pick another currency to convert everything at the latest exchange rate.' : `Converted from US dollars at 1 USD = ${rate().toLocaleString('en-US', { maximumFractionDigits: 4 })} ${CUR[cur()].code}${fx && fx.date ? ` (rate from ${fmtDate(fx.date)})` : ''}. New receipts are entered in ${CUR[cur()].code}.`, (() => {
           const sel = h('select', { class: 'set-select', 'aria-label': 'Currency' }, CURRENCIES.map((c) => new Option(`${c} ${CUR[c].code}`, c))); sel.value = cur();
@@ -3095,13 +4019,20 @@
       card('Notifications', null,
         NATIVE
           ? setRowI('Monthly reminder', "On the 1st at 9 AM, with last month's total.", segPick('Monthly reminder', [['off', 'Off'], ['on', 'On']], prefs.reminder ? 'on' : 'off', (k) => setReminder(k === 'on')))
-          : setRowI('Monthly reminder', 'Get it in the Tilly phone app. Here, Home shows a recap of last month during the first week.', h('span', { class: 'set-val', text: 'In the app' }))),
+          : setRowI('Monthly reminder', 'Get it in the Tilly phone app. Here, Home shows a recap of last month during the first week.', h('span', { class: 'set-val', text: 'In the app' })),
+        NATIVE
+          ? setRowI('Before a subscription renews', 'A heads-up at 9 AM, so you can cancel anything you no longer use.', segPick('Before a subscription renews', [['0', 'Off'], ['1', '1 day'], ['3', '3 days']], String(alertPrefs().renew), (k) => { ls.set('tilly-renew-days', k); if (k !== '0') askAlertsPermission(); else scheduleAlerts(); render(); }))
+          : setRowI('Before a subscription renews', 'Get a heads-up before a subscription renews in the Tilly phone app.', h('span', { class: 'set-val', text: 'In the app' })),
+        NATIVE
+          ? setRowI('Returns and warranties', '3 days and 1 day before a return window closes, and 30 and 7 days before a warranty ends.', segPick('Returns and warranties', [['off', 'Off'], ['on', 'On']], alertPrefs().returns ? 'on' : 'off', (k) => { ls.set('tilly-return-alerts', k); if (k === 'on') askAlertsPermission(); else scheduleAlerts(); render(); }))
+          : null),
     ];
     const dataCards = () => {
       const out = [card('Your data', null,
         setRowI('Export', 'Download every receipt as a spreadsheet file (CSV).', h('button', { class: 'btn ghost small', text: 'Export', disabled: !purchases.length, onclick: exportCsv })),
         setRowI('Full backup', 'Everything in your account in one file (JSON).', h('button', { class: 'btn ghost small', text: 'Download', onclick: exportJson })),
         setRowI(h('span', { class: 'lbl-pro' }, 'Monthly report', isPro() ? null : proChip('tiny')), NATIVE ? 'Open Tilly on the web to save a PDF report.' : 'A one-page PDF of the month you have open.', h('button', { class: 'btn ghost small', text: 'Make PDF', disabled: NATIVE || !purchases.length, onclick: printReport })),
+        photoRow(),
         mode === 'remote' ? setRowI('AI answers in Tilly Coach', coachChoice() === 'yes' ? "On: your questions go to Anthropic's AI to write answers. Turn it off and the coach answers from the Tilly guide and sends nothing." : "Off: the coach answers from the Tilly guide and sends nothing. Turn it on and your questions go to Anthropic's AI to write answers.",
           segPick('AI answers in Tilly Coach', [['off', 'Off'], ['on', 'On']], coachChoice() === 'yes' ? 'on' : 'off', (k) => { setCoachAi(k === 'on'); render(); })) : null)];
       if (mode === 'remote' && !imported && !(fam && fam.in_family && !fam.owner)) {
@@ -3140,12 +4071,13 @@
         setRowI('2-step sign-in', "With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough.",
           mfaInfo && !mfaInfo.error ? (mfaInfo.on ? armButton('btn ghost small', 'Turn off', 'Tap again to turn off', mfaOff) : h('button', { class: 'btn primary small', text: 'Turn on', onclick: startMfaSetup })) : null,
           !mfaInfo || mfaInfo.error ? (mfaInfo ? "Couldn't check. Connect to the internet and try again." : 'Checking…') : mfaInfo.on ? `On since ${fmtDay(mfaInfo.factor.created_at)}` : 'Off'),
+        BioP && bio ? setRowI(`${bioName()} lock`, `Tilly asks for ${bioName()} when it opens, and when you come back after a minute away. The app switcher shows a lock screen instead of your spending.`,
+          segPick(`${bioName()} lock`, [['off', 'Off'], ['on', 'On']], lockOn() ? 'on' : 'off', (k) => setLock(k === 'on')), lockOn() ? 'On for this device' : 'Off') : null,
         setRow('Sign out', 'On this device.', h('button', { class: 'btn ghost small', text: 'Sign out', onclick: signOut })),
         setRowI('Sign out everywhere', 'Signs out on every phone and computer, this one too. Use it if you lose a device.', armButton('btn ghost small', 'Sign out all', 'Tap again', signOutEverywhere)),
         setRowI('Delete account', fam && fam.in_family ? (fam.owner ? (fam.members.length > 1 ? 'Removes your account for good. Your family keeps its profiles and receipts, and the next person in it takes it over.' : 'Removes your account, your family, its profiles and every receipt for good.') : `Removes your account for good. ${fam.name} keeps its profiles and receipts.`) : 'Removes your account, profiles and every receipt for good.', armButton('danger-link', 'Delete', 'Tap again to delete everything', async () => {
           await callAccount('delete_account', { confirm: 'DELETE' }, true);
-          clearLocalCopy();
-          if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
+          await leaveDevice(true);
           try { await sb.auth.signOut({ scope: 'local' }); } catch {}
           session = null; mode = null; showAuth('up'); toast('Your account was deleted');
         }), paidLive(ent) && (ent.source === 'apple' || ent.source === 'google') && !ent.cancel_at_period_end
@@ -3181,11 +4113,11 @@
     const keepFocus = document.activeElement && document.activeElement.id === 'receipt-search';
     if (loadError && !loaded) { view.replaceChildren(h('div', { class: 'card empty' }, h('p', { text: "Couldn't load your receipts. Check your connection." }), h('button', { class: 'btn primary', style: { marginTop: '12px' }, text: 'Try again', onclick: refresh }))); return; }
     if (!loaded) { view.replaceChildren(h('div', { class: 'card empty' }, h('span', { class: 'spin' }), 'Loading your receipts…')); return; }
-    $('month').closest('.pill-select').hidden = tab === 'plan' || tab === 'settings';
+    $('month').closest('.pill-select').hidden = tab === 'plan' || tab === 'settings' || tab === 'returns';
     $('pro-badge').hidden = !isPro(); $('pro-badge-side').hidden = !isPro();
     view.dataset.tab = tab; view.dataset.nav = nk; document.body.dataset.tab = tab;
     renderWho();
-    const draw = () => (tab === 'receipts' ? viewReceipts() : tab === 'insights' ? viewInsights() : tab === 'settings' ? viewSettings() : tab === 'plan' ? viewPlan() : viewHome());
+    const draw = () => (tab === 'receipts' ? viewReceipts() : tab === 'returns' ? viewReturns() : tab === 'insights' ? viewInsights() : tab === 'settings' ? viewSettings() : tab === 'plan' ? viewPlan() : viewHome());
     const kids = tab === 'settings' ? draw() : scoped(draw);
     view.replaceChildren(...kids.filter(Boolean));
     if (keepFocus && $('receipt-search')) { const i = $('receipt-search'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
@@ -3223,14 +4155,14 @@
   });
   // section name -> [screen, part of it]. The sidebar lists every section; the screen draws only that part.
   const NAV = {
-    home: ['home'], receipts: ['receipts'],
+    home: ['home'], receipts: ['receipts'], returns: ['returns'],
     budgets: ['plan', 'budgets'], goals: ['plan', 'goals'], subs: ['plan', 'subs'],
-    save: ['insights', 'save'], spending: ['insights', 'spending'], categories: ['insights', 'categories'], stores: ['insights', 'stores'], months: ['insights', 'months'],
+    save: ['insights', 'save'], spending: ['insights', 'spending'], categories: ['insights', 'categories'], stores: ['insights', 'stores'], months: ['insights', 'months'], badges: ['insights', 'badges'],
     profiles: ['settings', 'profiles'], family: ['settings', 'family'], pro: ['settings', 'pro'], prefs: ['settings', 'prefs'], data: ['settings', 'data'], account: ['settings', 'account'], help: ['settings', 'help'],
   };
   const navKey = () => (tab === 'plan' ? planSeg : tab === 'insights' ? insSeg : tab === 'settings' ? setSeg : tab);
   // what the coach is told about where the person is
-  const NAV_LABEL = { home: 'Home', receipts: 'Receipts', budgets: 'Plan > Budgets', goals: 'Plan > Savings goals', subs: 'Plan > Subscriptions', save: 'Insights > Ways to save', spending: 'Insights > Spending',
+  const NAV_LABEL = { home: 'Home', receipts: 'Receipts', returns: 'Returns & warranties', badges: 'Insights > Streaks & badges', budgets: 'Plan > Budgets', goals: 'Plan > Savings goals', subs: 'Plan > Subscriptions', save: 'Insights > Ways to save', spending: 'Insights > Spending',
     categories: 'Insights > Categories', stores: 'Insights > Stores & prices', months: 'Insights > Months & tax', profiles: 'Settings > Profiles', family: 'Settings > Family sharing', pro: 'Settings > Pro & invites',
     prefs: 'Settings > Preferences', data: 'Settings > Your data', account: 'Settings > Account', help: 'Settings > Help & support' };
   function setTab(name) {
@@ -3283,7 +4215,7 @@
   // a row of chips at the top of a screen, to move between its sections without the menu
   const SUBNAV = {
     plan: [['budgets', 'Budgets'], ['goals', 'Goals'], ['subs', 'Subscriptions']],
-    insights: [['save', 'Ways to save'], ['spending', 'Spending'], ['categories', 'Categories'], ['stores', 'Stores & prices'], ['months', 'Months & tax']],
+    insights: [['save', 'Ways to save'], ['spending', 'Spending'], ['categories', 'Categories'], ['stores', 'Stores & prices'], ['months', 'Months & tax'], ['badges', 'Streaks & badges']],
     settings: [['profiles', 'Profiles'], ['family', 'Family'], ['pro', 'Pro & invites'], ['prefs', 'Preferences'], ['data', 'Your data'], ['account', 'Account'], ['help', 'Help']],
   };
   function subNav(screen) {
@@ -3362,23 +4294,45 @@
   // add receipt
   let addFor = null, photo = null, receiptTotal = null;
   function drawAddWho() {
-    $('add-who').replaceChildren(...profiles.map((p) => h('button', { type: 'button', class: 'chip', c: colorVar(p.color), 'aria-pressed': String(addFor === p.id), onclick: () => { addFor = p.id; drawAddWho(); updateSum(); } }, dot(colorVar(p.color)), p.name)));
+    $('add-who').replaceChildren(...profiles.map((p) => h('button', { type: 'button', class: 'chip', c: colorVar(p.color), 'aria-pressed': String(addFor === p.id), onclick: () => { addFor = p.id; for (const r of $('lines').children) { const w = r.querySelector('.line-who'); if (w && !w.dataset.set) w.value = p.id; } drawAddWho(); updateSum(); } }, dot(colorVar(p.color)), p.name)));
   }
   function showReview(on) { $('review').hidden = !on; if (on) updateSum(); }
+  // what the add sheet knows beyond its lines: details for the receipt, whether it's split, what the scan found
+  let addMeta = null, addSplit = false, scanInfo = null, dateTouched = false;
+  function drawAddMore() {
+    $('add-more-body').replaceChildren(detailFields(addMeta, () => {}, /^\d{4}-\d{2}-\d{2}$/.test($('r-date').value) ? $('r-date').value : iso(new Date())));
+  }
+  function setSplit(on) {
+    addSplit = !!on && profiles.length > 1;
+    $('split-toggle').setAttribute('aria-pressed', String(addSplit));
+    $('split-toggle').textContent = addSplit ? "Don't split" : 'Split between people';
+    $('split-note').hidden = !addSplit;
+    $('sheet-add').querySelector('.sheet').classList.toggle('splitting', addSplit);
+    if (addSplit) for (const r of $('lines').children) { const w = r.querySelector('.line-who'); if (w && !w.dataset.set) w.value = addFor || profiles[0].id; }
+    updateSum();
+  }
   function openAdd(slip) {
     if (!loaded) return;
     if (!profiles.length) { toast('Create a profile first'); openProfileSheet(null); return; }
+    slip = slip ? fullSlip(slip) : null;
     editingSlip = slip || null;
-    photo = null; receiptTotal = null;
+    photo = null; receiptTotal = null; scanInfo = null; dateTouched = false;
+    const m = (slip && slip.meta) || {};
+    addMeta = { return_by: m.return_by || null, warranty_until: m.warranty_until || null, note: m.note || null, tags: (m.tags || []).slice() };
     $('add-title').textContent = slip ? 'Edit receipt' : 'Add a receipt';
     $('add-photo').hidden = !!slip;
     $('preview').hidden = true; $('scan-status').textContent = ''; $('scan-status').className = 'status';
     $('lines').replaceChildren();
     $('r-store').value = slip ? slip.store : ''; $('r-date').value = slip ? slip.date : iso(new Date());
     $('r-tax').value = slip ? inCur(sum(slip.taxes, 'tax')).toFixed(CUR[cur()].dp) : '0';
-    if (slip) for (const it of slip.items.slice().sort((a, b) => String(a.item).localeCompare(String(b.item)))) addLine(it.item, inCur(it.price), it.category);
+    if (slip) for (const it of slip.items.slice().sort((a, b) => String(a.item).localeCompare(String(b.item)))) addLine(it.item, inCur(it.price), it.category, it.profile_id, it.feel);
     $('save-status').textContent = ''; $('save-status').className = 'status';
     addFor = slip ? slip.profile_id : scopeId() || (profiles.length === 1 ? profiles[0].id : null);
+    $('split-toggle').hidden = profiles.length < 2;
+    setSplit(slip && (slip.people || []).length > 1);
+    $('keep-photo').checked = keepPhotos();
+    drawAddMore();
+    $('add-more').open = !!(m.return_by || m.warranty_until || m.note || (m.tags || []).length);
     drawAddWho();
     showReview(!!slip);
     openSheet('sheet-add');
@@ -3397,7 +4351,8 @@
   }
   // Phone app: the native camera (on Android, Google's document scanner, which finds
   // the receipt's edges and flattens it), or the photo library.
-  async function nativePhoto(source) {
+  async function nativePhoto(source) { const b = await nativePhotoBlob(source); if (b) setPhoto(b); }
+  async function nativePhotoBlob(source) {
     const cancelled = (e) => /cancel|0006|0011|no image|not selected/i.test(String((e && (e.message || e.code)) || ''));
     try {
       let uri = null;
@@ -3407,23 +4362,23 @@
           if (available) {
             const r = await DocScanner.scanDocument({ galleryImportAllowed: false, pageLimit: 1, resultFormats: 'JPEG', scannerMode: 'FULL' });
             uri = r.scannedImages && r.scannedImages[0];
-            if (!uri) return;
+            if (!uri) return null;
           } else DocScanner.installGoogleDocumentScannerModule().catch(() => {});
-        } catch (e) { if (cancelled(e)) return; }
+        } catch (e) { if (cancelled(e)) return null; }
       }
       if (!uri) {
         const r = source === 'camera'
           ? await Camera.takePhoto({ quality: 85, correctOrientation: true, editable: 'in-app' })
           : ((await Camera.chooseFromGallery({ mediaType: 0, limit: 1, editable: 'in-app', quality: 85 })).results || [])[0];
-        if (!r) return;
+        if (!r) return null;
         uri = r.webPath || r.uri;
       }
-      const blob = await fetch(Cap.convertFileSrc(uri)).then((res) => res.blob());
-      setPhoto(blob);
+      return await fetch(Cap.convertFileSrc(uri)).then((res) => res.blob());
     } catch (e) {
-      if (cancelled(e)) return;
+      if (cancelled(e)) return null;
       const denied = /denied|permission|0003|0005/i.test(String((e && (e.message || e.code)) || ''));
       toast(denied ? `Tilly needs ${source === 'camera' ? 'camera' : 'photo'} access. Turn it on in your phone's Settings.` : "Couldn't get the photo. Try again, or type the items.");
+      return null;
     }
   }
   if (NATIVE && Camera) {
@@ -3432,27 +4387,45 @@
   }
   $('cam').addEventListener('change', onPhoto);
   $('pick').addEventListener('change', onPhoto);
-  function addLine(item = '', price = '', category = null) {
+  function addLine(item = '', price = '', category = null, who = null, feel = null) {
     const name = h('input', { class: 'input', type: 'text', value: item, placeholder: 'Item', 'aria-label': 'Item', maxLength: 200 });
     const p = h('input', { class: 'input price', type: 'number', step: '0.01', inputMode: 'decimal', value: price === '' ? '' : Number(price).toFixed(CUR[cur()].dp === 0 ? 0 : 2), placeholder: '0.00', 'aria-label': 'Price' });
     const x = h('button', { type: 'button', class: 'rm', text: '✕', 'aria-label': 'Remove line' });
     const cs = catSelect(category || guessCategory(item, $('r-store').value)); cs.dataset.auto = category ? '' : '1';
     cs.addEventListener('change', () => { cs.dataset.auto = ''; });
     name.addEventListener('change', () => { if (cs.dataset.auto) cs.value = guessCategory(name.value, $('r-store').value); });
-    const row = h('div', { class: 'line' }, name, p, x, cs);
+    const ws = h('select', { class: 'input line-who', 'aria-label': 'Who is this item for' }, profiles.map((pr) => new Option(pr.name, pr.id)));
+    ws.value = who && profileById(who) ? who : addFor || (profiles[0] && profiles[0].id) || '';
+    if (who) ws.dataset.set = '1';
+    ws.addEventListener('change', () => { ws.dataset.set = '1'; updateSum(); });
+    const row = h('div', { class: 'line' }, name, p, x, cs, ws);
+    if (feel) row.dataset.feel = String(feel);
     x.addEventListener('click', () => { row.remove(); updateSum(); });
     name.addEventListener('input', updateSum); p.addEventListener('input', updateSum);
     $('lines').append(row);
     return name;
   }
   $('add-line').addEventListener('click', () => addLine().focus());
-  const readLines = () => [...$('lines').children].map((r) => ({ item: r.children[0].value.trim(), price: r.children[1].value === '' ? NaN : Number(r.children[1].value), category: r.children[3].value }));
+  const readLines = () => [...$('lines').children].map((r) => ({ item: r.children[0].value.trim(), price: r.children[1].value === '' ? NaN : Number(r.children[1].value), category: r.children[3].value,
+    profile_id: addSplit && r.children[4] ? r.children[4].value : null, feel: Number(r.dataset.feel) || null }));
+  $('split-toggle').addEventListener('click', () => setSplit(!addSplit));
+  $('r-date').addEventListener('input', () => { dateTouched = true; });
+  $('r-date').addEventListener('change', () => { if (addMeta) drawAddMore(); });
   $('r-store').addEventListener('change', () => { for (const r of $('lines').children) { const cs = r.children[3]; if (cs.dataset.auto) cs.value = guessCategory(r.children[0].value, $('r-store').value); } });
   function updateSum() {
     const lines = readLines().filter((l) => l.item || !isNaN(l.price));
     const items = r2(lines.reduce((s, l) => s + (isNaN(l.price) ? 0 : l.price), 0)), tax = Number($('r-tax').value) || 0;
     const row = (a, b, strong) => h('div', null, h(strong ? 'strong' : 'span', { text: a }), h(strong ? 'strong' : 'span', { class: 'mono', text: b }));
     $('sum').replaceChildren(row(`Items (${lines.length})`, fmtCur(items)), row('Tax', fmtCur(tax)), row('Total', fmtCur(r2(items + tax)), true));
+    if (addSplit) {
+      const rows = lines.filter((l) => !isNaN(l.price)).map((l) => ({ profile_id: l.profile_id || addFor, price: l.price }));
+      const shares = new Map(taxShares(tax, rows, addFor));
+      const people = [...new Set(rows.map((r) => r.profile_id))];
+      if (people.length > 1) $('sum').append(h('div', { class: 'split-sum' }, people.map((id) => {
+        const pr = profileById(id); if (!pr) return null;
+        return h('span', { class: 'who', c: colorVar(pr.color) }, dot(colorVar(pr.color)), `${pr.name} ${fmtCur(r2(sum(rows.filter((r) => r.profile_id === id), 'price') + (shares.get(id) || 0)))}`);
+      })));
+    }
     if (cur() !== '$') $('sum').append(h('p', { class: 'note', text: `Enter amounts in ${CUR[cur()].code}. Saved as US$${toUsd(r2(items + tax)).toFixed(2)} at today's rate.` }));
     if (receiptTotal != null && Math.abs(r2(items + tax) - receiptTotal) > 0.02) $('sum').append(h('p', { class: 'warn', text: `The receipt says ${fmtCur(receiptTotal)}. Check the lines before adding.` }));
     // the same store, date and total already saved? probably a second copy
@@ -3485,7 +4458,10 @@
       if (out.date) $('r-date').value = out.date;
       $('r-tax').value = (out.tax || 0).toFixed(2);
       receiptTotal = out.total;
-      st.textContent = `Found ${plural(out.items.length, 'item')}. The scanner can misread things, so check each line before adding.`;
+      scanInfo = { date: !!out.date, store: !!out.store };
+      const ret = out.returnBy || (out.returnDays && /^\d{4}-\d{2}-\d{2}$/.test($('r-date').value) ? addDays($('r-date').value, out.returnDays) : null);
+      if (ret && !addMeta.return_by) { addMeta.return_by = ret; drawAddMore(); $('add-more').open = true; }
+      st.textContent = `Found ${plural(out.items.length, 'item')}${ret ? ` and a return date (${fmtFull(ret)})` : ''}. The scanner can misread things, so check each line before adding.`;
       showReview(true);
     } catch (e) {
       st.className = 'status err';
@@ -3502,14 +4478,34 @@
     const btn = $('save'), st = $('save-status');
     btn.disabled = true; st.className = 'status'; st.textContent = 'Adding…';
     const date = $('r-date').value, who = profileById(addFor), before = budgetLevels(), wasEdit = !!editingSlip;
-    const rec = { profile_id: addFor, date, store: $('r-store').value.trim(), items: lines.map((l) => ({ item: l.item, price: toUsd(l.price), category: l.category })), tax: toUsd(Number($('r-tax').value) || 0) };
+    const rid = (wasEdit && editingSlip.receipt) || newReceiptId();
+    const rec = { profile_id: addFor, date, store: $('r-store').value.trim(), receipt: rid,
+      items: lines.map((l) => ({ item: l.item, price: toUsd(l.price), category: l.category, profile_id: l.profile_id || addFor, feel: l.feel })), tax: toUsd(Number($('r-tax').value) || 0) };
+    // a scan Tilly wasn't sure about goes on the to-check list
+    let check = null;
+    if (!wasEdit && scanInfo) {
+      const codes = [], total = r2(lines.reduce((a, l) => a + l.price, 0) + (Number($('r-tax').value) || 0));
+      if (!scanInfo.date && !dateTouched && date === iso(new Date())) codes.push('date');
+      if (!scanInfo.store && !rec.store) codes.push('store');
+      if (receiptTotal == null) codes.push('nototal');
+      else if (Math.abs(total - receiptTotal) > 0.02) codes.push('total=' + toUsd(receiptTotal).toFixed(2));
+      check = codes.join(',') || null;
+    }
+    const had = wasEdit && editingSlip.meta;
+    const patch = { ...addMeta, tags: addMeta.tags.slice(), needs_check: check };
+    const keep = !wasEdit && photo && $('keep-photo').checked;
     try {
       if (wasEdit) await db().replaceReceipt(editingSlip, rec); else await db().addReceipt(rec);
+      if (had || patch.return_by || patch.warranty_until || patch.note || patch.tags.length || patch.needs_check) await db().setMeta(rid, patch);
+      if (keep) { try { await photos.set(rid, await shrinkPhoto(photo)); } catch { toast("The receipt was saved, but its photo couldn't be kept on this device."); } }
+      if (patch.return_by || patch.warranty_until) askAlertsPermission();
       closeSheets(); editingSlip = null;
       if (month !== 'all') month = date.slice(0, 7);
       await refresh();
       const alert = date.slice(0, 7) === thisMonth() ? budgetAlert(before) : null;
-      toast(offline ? `Saved on this device. It will sync when you're back online.` : (wasEdit ? 'Receipt updated.' : `Added ${plural(lines.length, 'item')} to ${who ? who.name : 'profile'}.`) + (alert ? ' ' + alert : ''));
+      toast(offline ? `Saved on this device. It will sync when you're back online.` : (wasEdit ? 'Receipt updated.' : `Added ${plural(lines.length, 'item')} to ${addSplit ? listNames([...new Set(rec.items.map((i) => (profileById(i.profile_id) || {}).name))].filter(Boolean)) : who ? who.name : 'profile'}.`) + (check ? ' Tilly wasn\u2019t sure about part of the scan, so it\u2019s on your to-check list.' : '') + (alert ? ' ' + alert : ''));
+      haptic('success');
+      if (!wasEdit) { afterReceiptSaved(); maybeAskReview(); }
     } catch { st.className = 'status err'; st.textContent = "Couldn't save the receipt. Check your connection and try again."; btn.disabled = false; }
   });
 
@@ -3609,7 +4605,7 @@
     const k = DOCS[kind] ? kind : 'terms';
     $('doc-title').textContent = DOCS[k];
     openSheet('sheet-doc');
-    $('doc-frame').src = `${k}.html?embed=1`;
+    $('doc-frame').src = `${k}.html?embed=1${document.documentElement.dataset.theme === 'light' ? '&theme=light' : ''}`;
   }
   document.addEventListener('click', (e) => {
     const d = e.target.closest('[data-doc]'); if (d) { e.preventDefault(); openDoc(d.dataset.doc); return; }
@@ -3640,6 +4636,9 @@
   }
   function enterApp() {
     $('auth').hidden = true; $('app').hidden = false; $('demo-banner').hidden = mode !== 'demo';
+    if (mode === 'remote' && !ls.get('tilly-first-use')) ls.set('tilly-first-use', String(Date.now()));
+    // after any sign-in, not only when the app opens signed in, so the Face ID lock row shows up right away
+    if (mode === 'remote' && BioP) bioCheck().then((b) => { if (b && tab === 'account' && !$('app').hidden) render(); });
     $('help-tour').lastChild.textContent = 'Take the tour';
     loaded = false; loadError = false; month = null; filterProfile = 'all'; whoRestored = false; heroShown = null; profiles = []; purchases = []; taxes = [];
     budgets = []; goals = []; subscriptions = []; ent = null; payments = null; planSeg = 'budgets'; insSeg = 'save'; setSeg = 'profiles'; showHiddenTips = false; coachLog = []; coachOn = null; coachWaiting = null;
@@ -3821,6 +4820,18 @@
   $('demo-signup').addEventListener('click', () => leaveDemo(true));
   function leaveDemo(signup) { mode = null; showAuth(signup ? 'up' : null); if (signup) $('email').focus(); }
   let signOutArmed = false;
+  // Leaving this phone: its saved copy goes and so does every reminder Tilly set for this account, so the
+  // next person to sign in never sees your returns or renewals. Deleting the account also removes its
+  // receipt photos and settings from this device.
+  async function leaveDevice(deleting) {
+    const uid = userId();
+    if (deleting) { try { for (const [rid] of await photos.mine()) await photos.del(rid); } catch {} }
+    clearLocalCopy();
+    let ids = []; try { ids = JSON.parse(ls.get(ALERT_IDS) || '[]'); } catch {}
+    if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }, ...ids.map((id) => ({ id }))] }).catch(() => {});
+    ls.del(ALERT_IDS);
+    if (deleting && uid) { try { for (const k of Object.keys(localStorage)) if (k.includes(uid)) localStorage.removeItem(k); } catch {} }
+  }
   async function signOut() {
     if (pendingCount > 0 && !signOutArmed) {
       signOutArmed = true; setTimeout(() => (signOutArmed = false), 6000);
@@ -3828,8 +4839,7 @@
       return;
     }
     signOutArmed = false;
-    clearLocalCopy();
-    if (Notes) Notes.cancel({ notifications: [{ id: REMINDER_ID }] }).catch(() => {});
+    await leaveDevice(false);
     try { await sb.auth.signOut({ scope: 'local' }); } catch {}
     session = null; mode = null; drawOffline(); showAuth('in');
   }
@@ -3841,6 +4851,7 @@
       if (!$('tour').hidden) { endTour(false); return; }
       if (openSheetEls().length) { closeTop(); return; }
       if (introOpen()) { closeIntro(); return; }
+      if (story) { closeStory(); return; }
       if ($('side').classList.contains('open')) { closeMenu(); return; }
       if (popEl) { closePop(); return; }
       if (!$('app').hidden && tab !== 'home') { setTab('home'); return; }
@@ -3914,7 +4925,7 @@
     }
     if (session) {
       mode = 'remote';
-      const open = () => { enterApp(); if (recovering || fromResetLink) { openPasswordSheet(true); toast('Signed in from your reset link'); } };
+      const open = () => { enterApp(); if (lockOn() && !recovering && !fromResetLink) showLock(true); if (recovering || fromResetLink) { openPasswordSheet(true); toast('Signed in from your reset link'); } };
       if (!session.offlineOnly && await needsSecondStep()) { showAuth('in'); openMfa('challenge', open); }
       else open();
     }

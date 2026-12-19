@@ -43,9 +43,12 @@ const groups = [
     { pkg: '@capacitor/app', name: 'Capacitor App', use: 'Opens invite and family links in the app.', url: 'https://github.com/ionic-team/capacitor-plugins' },
     { pkg: '@capacitor/browser', name: 'Capacitor Browser', use: 'Opens web pages, like subscription settings.', url: 'https://github.com/ionic-team/capacitor-plugins' },
     { pkg: '@capacitor/camera', name: 'Capacitor Camera', use: 'Takes and picks receipt photos.', url: 'https://github.com/ionic-team/capacitor-plugins' },
-    { pkg: '@capacitor/local-notifications', name: 'Capacitor Local Notifications', use: 'The monthly reminder.', url: 'https://github.com/ionic-team/capacitor-plugins' },
+    { pkg: '@capacitor/local-notifications', name: 'Capacitor Local Notifications', use: 'Reminders: the monthly one, return windows, warranties and renewals.', url: 'https://github.com/ionic-team/capacitor-plugins' },
     { pkg: '@capacitor/network', name: 'Capacitor Network', use: 'Knows when you are offline.', url: 'https://github.com/ionic-team/capacitor-plugins' },
     { pkg: '@capacitor/share', name: 'Capacitor Share', use: 'Shares invites and summaries.', url: 'https://github.com/ionic-team/capacitor-plugins' },
+    { pkg: '@capacitor/haptics', name: 'Capacitor Haptics', use: 'The small taps you feel when you save a receipt or earn a badge.', url: 'https://github.com/ionic-team/capacitor-plugins' },
+    { pkg: '@capacitor-community/in-app-review', name: 'Capacitor In-App Review', use: 'Shows the App Store or Google Play rating prompt.', url: 'https://github.com/capacitor-community/in-app-review' },
+    { pkg: '@capgo/capacitor-native-biometric', name: 'Capgo Native Biometric', use: 'The Face ID, Touch ID and fingerprint app lock.', url: 'https://github.com/Cap-go/capacitor-native-biometric' },
     { pkg: '@capacitor-mlkit/document-scanner', name: 'Capacitor ML Kit Document Scanner', use: 'Finds and flattens the receipt in a photo on Android.', url: 'https://github.com/capawesome-team/capacitor-mlkit', by: 'Robin Genz' },
     { pkg: '@capgo/native-purchases', name: 'Capgo Native Purchases', use: 'Buys and restores Tilly Pro through the App Store and Google Play.', url: 'https://github.com/Cap-go/capacitor-native-purchases', by: 'Martin Donadieu (Capgo)',
       note: 'Used without changes. Its source code is available at the link above.' },
@@ -113,9 +116,10 @@ const html = `<!doctype html>
 <meta name="theme-color" content="#121216">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');}catch(e){}</script>
+<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
 <style>
 :root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
+:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
 main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
