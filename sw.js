@@ -1,11 +1,11 @@
 // Keeps the app and its libraries on the device so Tilly opens and scans offline.
 // Always asks the network first and skips the browser's HTTP cache, so a new version
 // never mixes with pieces of an old one.
-const CACHE = 'tilly-202612190830';
+const CACHE = 'tilly-202612221930';
 const PRECACHE = [
-  './', 'index.html', 'boot.js', 'app.css', 'app.js', 'scan.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html', 'licenses.html',
-  'vendor/capacitor.js', 'vendor/qrcode.js', 'vendor/supabase.js', 'vendor/tesseract/tesseract.min.js', 'vendor/tesseract/worker.min.js',
-  'vendor/tesseract/core/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/core/tesseract-core-lstm.wasm.js', 'vendor/tesseract/lang/eng.traineddata.gz',
+  './', 'index.html', 'boot.js', 'app.css', 'app.js', 'engrave.js', 'scan.js', 'reader.js', 'docs.css', 'docs.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'terms.html', 'privacy.html', 'licenses.html',
+  'vendor/capacitor.js', 'vendor/qrcode.js', 'vendor/supabase.js', 'vendor/reader/find.bin', 'vendor/reader/read.bin', 'vendor/reader/reader-fma.wasm', 'vendor/reader/reader-simd.wasm',
+  'fonts/dm-mono-latin-400-normal.woff2', 'fonts/dm-mono-latin-500-normal.woff2', 'fonts/imbue-latin-opsz-normal.woff2', 'fonts/public-sans-latin-wght-normal.woff2',
 ];
 self.addEventListener('install', (e) => {
   self.skipWaiting();

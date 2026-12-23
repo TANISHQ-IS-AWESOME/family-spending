@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!--csp--><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://uvbadnjcisuzgypzqyub.supabase.co wss://uvbadnjcisuzgypzqyub.supabase.co https://api.frankfurter.dev https://open.er-api.com https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'"><!--/csp-->
+<!--csp--><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://uvbadnjcisuzgypzqyub.supabase.co wss://uvbadnjcisuzgypzqyub.supabase.co https://api.frankfurter.dev https://open.er-api.com https://api.github.com; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'"><!--/csp-->
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Tilly</title>
 <meta name="description" content="Tilly keeps every receipt, shows who spent what, and finds ways to save. Snap a receipt, pick a profile, see the totals.">
-<meta name="theme-color" content="#121216">
+<meta name="theme-color" content="#0a2118">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -16,11 +16,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap">
-<script src="boot.js?v=202612190830"></script>
-<link rel="stylesheet" href="app.css?v=202612190830">
+<link rel="preload" href="fonts/imbue-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script src="boot.js?v=202612221930"></script>
+<link rel="stylesheet" href="app.css?v=202612221930">
 </head>
 <body>
 
@@ -29,27 +28,10 @@
   <div class="auth-inner">
     <div class="auth-pitch">
       <div class="brand big"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></div>
+      <div class="auth-seal" aria-hidden="true"><canvas id="auth-seal"></canvas><div><small>Spent in <span id="auth-month">December</span></small><b>$1,412.35</b><small>by all of you</small></div></div>
       <h1>Know exactly who spent what.</h1>
       <p class="lede">Snap a receipt, pick whose it is, and Tilly keeps the running total for everyone in your home, month by month.</p>
 
-      <div class="mini-till" aria-hidden="true"><span class="till-slot"></span>
-      <div class="mini-receipt">
-        <div class="mr-top"><span>TILLY</span><span>THIS MONTH</span></div>
-        <div class="mr-row"><span><i style="background:var(--p-pink)"></i>Maya</span><span>$412.80</span></div>
-        <div class="mr-row"><span><i style="background:var(--p-blue)"></i>Jordan</span><span>$268.15</span></div>
-        <div class="mr-row"><span><i style="background:var(--p-green)"></i>Household</span><span>$731.40</span></div>
-        <div class="mr-rule"></div>
-        <div class="mr-row total"><span>Total</span><span>$1,412.35</span></div>
-        <div class="barcode"></div>
-      </div>
-      </div>
-
-      <ul class="perks">
-        <li><span class="perk-ic" data-ic="camera"></span><div><strong>Scan receipts for free</strong><span>Take a photo and the items fill themselves in.</span></div></li>
-        <li><span class="perk-ic" data-ic="profiles"></span><div><strong>A profile for everyone</strong><span>You, a partner, the kids, a side business.</span></div></li>
-        <li><span class="perk-ic" data-ic="insights"></span><div><strong>See where it goes</strong><span>By category, store, day and month, with tax kept separate.</span></div></li>
-        <li><span class="perk-ic" data-ic="piggy"></span><div><strong>Find ways to save</strong><span>Tilly spots fees, pricier stores and categories running high, and shows what you'd save.</span></div></li>
-      </ul>
     </div>
 
     <form class="auth-card" id="auth-form" novalidate>
@@ -113,7 +95,8 @@
 
 <!-- ============ MONTH AND YEAR IN REVIEW ============ -->
 <section class="story" id="story" hidden role="dialog" aria-modal="true" aria-labelledby="story-label">
-  <div class="story-card">
+  <div class="story-card night">
+    <canvas aria-hidden="true"></canvas>
     <div class="story-bars" id="story-bars" aria-hidden="true"></div>
     <div class="story-top"><span class="story-label" id="story-label"></span><button class="x story-x" id="story-close" type="button" aria-label="Close">×</button></div>
     <div class="story-stage" id="story-stage" aria-live="polite"></div>
@@ -125,7 +108,7 @@
 <!-- ============ APP LOCK (Face ID or fingerprint, phone apps) ============ -->
 <section class="lock" id="lock" hidden role="dialog" aria-modal="true" aria-labelledby="lock-title">
   <div class="lock-inner">
-    <span class="mark lock-mark" aria-hidden="true"></span>
+    <div class="lock-seal" aria-hidden="true"><canvas id="lock-seal"></canvas><span data-ic="lock"></span></div>
     <h2 id="lock-title">Tilly is locked</h2>
     <button class="btn primary" type="button" id="lock-go"><span data-ic="lock"></span>Unlock</button>
     <p class="status" id="lock-msg" aria-live="polite"></p>
@@ -150,7 +133,7 @@
     </div>
     <div class="intro-track" id="intro-track">
       <article class="intro-slide" aria-roledescription="slide" aria-label="1 of 4">
-        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
+        <div class="intro-art" aria-hidden="true">
           <div class="intro-receipt">
             <div class="mr-top"><span>GREEN GROCER</span><span>12/18</span></div>
             <div class="mr-row"><span>Bananas</span><span>1.29</span></div>
@@ -159,55 +142,25 @@
             <div class="mr-row muted"><span>Tax</span><span>0.62</span></div>
             <div class="mr-rule"></div>
             <div class="mr-row total"><span>Total</span><span>10.39</span></div>
-            <span class="intro-stamp"><span data-ic="check"></span>Read on your phone</span>
           </div>
         </div>
         <h3>Snap a receipt. Tilly reads it.</h3>
         <p>The store, items, prices and tax fill themselves in. Photos are read on your phone and never uploaded.</p>
       </article>
       <article class="intro-slide" aria-roledescription="slide" aria-label="2 of 4">
-        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
-          <div class="intro-receipt">
-            <div class="mr-top"><span>TILLY</span><span>THIS MONTH</span></div>
-            <div class="mr-row"><span><i style="background:var(--p-pink)"></i>Maya</span><span>$412.80</span></div>
-            <div class="mr-row"><span><i style="background:var(--p-blue)"></i>Jordan</span><span>$268.15</span></div>
-            <div class="mr-row"><span><i style="background:var(--p-green)"></i>Household</span><span>$731.40</span></div>
-            <div class="mr-rule"></div>
-            <div class="mr-row total"><span>Total</span><span>$1,412.35</span></div>
-            <div class="barcode"></div>
-          </div>
-        </div>
+        <div class="intro-art" aria-hidden="true"><canvas data-seal="who"></canvas><div class="intro-num"><small>All of you spent</small><b>$1,412</b><small>in December</small></div></div>
         <h3>See who spent what.</h3>
         <p>Give everyone a profile: you, a partner, the kids, the house. Each receipt goes to one of them, and the totals keep themselves.</p>
       </article>
       <article class="intro-slide" aria-roledescription="slide" aria-label="3 of 4">
-        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
-          <div class="intro-receipt">
-            <div class="mr-top"><span>WAYS TO SAVE</span><span>A MONTH</span></div>
-            <div class="mr-row"><span><i style="background:var(--c-dining)"></i>Coffee out</span><span class="save">$18</span></div>
-            <div class="mr-row"><span><i style="background:var(--c-groceries)"></i>Same milk, cheaper store</span><span class="save">$7</span></div>
-            <div class="mr-row"><span><i style="background:var(--c-bills)"></i>Unused streaming plan</span><span class="save">$11</span></div>
-            <div class="mr-rule"></div>
-            <div class="mr-row total"><span>Could save</span><span class="save">$36</span></div>
-          </div>
-        </div>
+        <div class="intro-art" aria-hidden="true"><canvas data-seal="save"></canvas><div class="intro-num"><small>You could save</small><b>$36</b><small>a month</small></div></div>
         <h3>Spend less without guessing.</h3>
         <p>Budgets, savings goals and tips built from your own receipts, each showing what the change could save.</p>
       </article>
       <article class="intro-slide" aria-roledescription="slide" aria-label="4 of 4">
-        <div class="intro-till" aria-hidden="true"><span class="till-slot"></span>
-          <div class="intro-receipt">
-            <div class="mr-top"><span>TILLY FREE</span><span>FOREVER</span></div>
-            <div class="mr-row"><span>Receipt scanning</span><span>0.00</span></div>
-            <div class="mr-row"><span>Profiles and insights</span><span>0.00</span></div>
-            <div class="mr-row"><span>Tips to save</span><span>0.00</span></div>
-            <div class="mr-rule"></div>
-            <div class="mr-row total"><span>Total</span><span>$0.00</span></div>
-            <div class="barcode"></div>
-          </div>
-        </div>
+        <div class="intro-art" aria-hidden="true"><canvas data-seal="free"></canvas><div class="intro-num"><small>Tilly costs</small><b>$0</b><small>to start</small></div></div>
         <h3>Free to start. Yours to keep.</h3>
-        <p>Your receipts are private to your account, and you can download or delete them any time. Pro is there if you want more.</p>
+        <p>Every month mints its own seal, drawn from what you spent. Your receipts are private to your account, and you can download or delete them any time.</p>
       </article>
     </div>
     <div class="intro-foot">
@@ -242,14 +195,14 @@
     <button class="icon-btn menu-btn" id="open-menu" type="button" aria-label="Menu" aria-controls="side" aria-expanded="false"><span data-ic="menu"></span></button>
     <div class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span><button class="pro-chip pro-badge" id="pro-badge" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button></div>
     <div class="top-right">
-      <label class="pill-select" for="month"><select id="month" aria-label="Month"></select></label>
+      <div class="month-nav"><button class="step" id="month-prev" type="button" aria-label="Month before" hidden><span data-ic="chev"></span></button><label class="pill-select" for="month"><select id="month" aria-label="Month"></select></label><button class="step" id="month-next" type="button" aria-label="Month after" hidden><span data-ic="chev"></span></button></div>
       <button class="icon-btn coach-btn" id="open-coach" type="button" aria-label="Ask Tilly Coach" title="Ask Tilly Coach"><span data-ic="coach"></span></button>
     </div>
     <div class="who-tabs" id="who-tabs" role="tablist" aria-label="Whose spending to show" hidden></div>
   </header>
   <div class="offline-banner" id="offline-banner" hidden role="status"></div>
   <div class="demo-banner" id="demo-banner" hidden>
-    <span><strong>Demo.</strong> This is sample data and nothing is saved.</span>
+    <span><strong>Demo</strong> with sample data</span>
     <button class="btn tiny" id="demo-signup">Create account</button>
   </div>
   <main id="view" class="view"></main>
@@ -257,7 +210,7 @@
   <div class="side-scrim" id="side-scrim" hidden></div>
   <nav class="side" id="side" aria-label="Sections">
     <div class="side-head"><span class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></span><button class="pro-chip pro-badge" id="pro-badge-side" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button><button class="x side-close" id="side-close" type="button" aria-label="Close menu">×</button></div>
-    <button class="btn primary side-add" id="open-add-side" type="button"><span data-ic="plus"></span>Add receipt</button>
+    <button class="btn primary side-add" id="open-add-side" type="button"><span data-ic="camera"></span>Add receipt</button>
     <div class="side-scroll">
       <div class="side-group">
         <button type="button" data-nav="home"><span data-ic="home"></span><span>Home</span></button>
@@ -291,7 +244,7 @@
       </div>
     </div>
   </nav>
-  <button class="fab" id="open-add" type="button" aria-label="Add a receipt"><span data-ic="plus"></span></button>
+  <button class="fab" id="open-add" type="button" aria-label="Add receipt"><span data-ic="camera"></span><span class="fab-label">Add receipt</span></button>
 </div>
 
 <!-- ============ ADD RECEIPT ============ -->
@@ -306,21 +259,24 @@
       <p class="step-label">Photo of the receipt</p>
       <div class="photo-row">
         <label class="drop" for="cam"><span data-ic="camera"></span>Take photo</label>
-        <label class="drop" for="pick"><span data-ic="image"></span>Choose photo</label>
+        <label class="drop" for="pick"><span data-ic="image"></span>Choose photos</label>
       </div>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
-      <input type="file" id="pick" accept="image/*" hidden>
+      <input type="file" id="pick" accept="image/*" multiple hidden>
       <div class="preview" id="preview" hidden>
-        <img id="preview-img" alt="Receipt photo">
+        <div class="shot" id="shot"><img id="preview-img" alt="Receipt photo"><canvas id="shot-words" aria-hidden="true"></canvas></div>
         <div class="preview-side">
-          <button class="btn primary" id="scan">Scan receipt</button>
+          <div class="scan-meter" id="scan-meter" hidden><i></i></div>
           <p class="status" id="scan-status" aria-live="polite"></p>
-          <label class="keep-photo"><input type="checkbox" id="keep-photo" checked> Keep this photo with the receipt, on this device only</label>
+          <button class="btn ghost" id="scan" type="button" hidden>Try again</button>
         </div>
       </div>
+      <p class="fine left" id="photo-tip">Several receipts in one photo is fine. For a long receipt, take two photos and choose both.</p>
       <button class="text-btn" id="type-instead">Or type the items yourself</button>
+      <div id="photo-again"><button class="text-btn" id="photo-new" type="button">Use another photo</button><button class="text-btn" id="photo-type" type="button">Type it instead</button></div>
     </div>
     <div id="review" class="review" hidden>
+      <div class="batch" id="batch" role="tablist" aria-label="Receipts found" hidden></div>
       <p class="step-label">Check the items</p>
       <div class="fields">
         <label class="field" for="r-store">Store<input class="input" id="r-store" type="text" placeholder="Store name" maxlength="120"></label>
@@ -332,7 +288,9 @@
       <label class="field narrow" for="r-tax">Tax<input class="input mono" id="r-tax" type="number" step="0.01" min="0" inputmode="decimal" value="0"></label>
       <div class="sumbox" id="sum"></div>
       <details class="add-more" id="add-more"><summary>Return date, warranty, note and tags</summary><div id="add-more-body"></div></details>
+      <label class="keep-photo" id="keep-row"><input type="checkbox" id="keep-photo" checked> Keep a picture of this receipt, on this device only</label>
       <button class="btn primary" id="save" disabled>Add receipt</button>
+      <button class="text-btn center" id="batch-skip" type="button" hidden>Skip this one</button>
       <p class="status" id="save-status" aria-live="polite"></p>
     </div>
   </div>
@@ -435,6 +393,7 @@
   <div class="sheet pro-sheet" role="dialog" aria-modal="true" aria-labelledby="pro-title">
     <div class="sheet-head"><span class="pro-chip big">PRO</span><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <div class="pro-hero">
+      <canvas class="pro-seal" id="pro-seal" aria-hidden="true"></canvas>
       <h2 id="pro-title">Spend smarter with Tilly Pro</h2>
       <p class="note" id="pro-sub">Find cheaper stores, catch price rises and keep every category on budget.</p>
     </div>
@@ -533,12 +492,14 @@
     <button class="coach-ask" type="button" id="help-coach"><span class="coach-mark sm" data-ic="coach"></span><span><b>Ask Tilly Coach</b><small>Get an answer to any question about Tilly, or ideas for spending less.</small></span></button>
     <div class="faq">
       <details><summary>Where is everything?</summary><p>Tap the menu button at the top left to see every page: Home and Receipts, then the parts of Plan, Insights and Settings, each on its own page. On a computer they're in the sidebar. Inside Plan, Insights and Settings, the buttons under the title switch between their pages.</p></details>
-      <details><summary>How do I add a receipt?</summary><p>Tap the + button, pick whose receipt it is, then take or choose a photo. Tilly reads the items and prices for you. Check each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
+      <details><summary>How do I add a receipt?</summary><p>Tap Add receipt, pick whose it is, then take a photo or choose some. Tilly reads the store, date, items and tax, and checks that they add up to the printed total. Look over each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
+      <details><summary>Can I scan more than one receipt at once?</summary><p>Yes. Lay them side by side in one photo with a little space between them, or choose several photos. Tilly finds each receipt and takes you through them one at a time, and you can skip any you don't want. For a long receipt, take one photo of the top half and one of the bottom, then choose both: Tilly joins them when they add up.</p></details>
+      <details><summary>What is the seal on Home?</summary><p>It's drawn from what you spent that month. Each ring is a category, thicker when you spent more on it, and the edge has a petal for each day. Tap a ring or a petal to see its amount, or tap Who spent it to see a ring for each person. Every month has its own ink.</p></details>
       <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly and gives ideas to spend less. Tap the chat button at the top of the screen. The first time, it asks whether it may answer with AI from Anthropic. If you allow it, your questions, and a summary of your totals only if you turn that on, are sent to Anthropic to write each reply. If you don't, it answers from the built-in Tilly guide and nothing is sent. Change this any time in Settings, under Your data. Chats aren't saved in Tilly.</p></details>
       <details><summary>How do I share Tilly with my family?</summary><p>In Settings, under Family sharing, tap Create a family. You get a family code to send to everyone else. They make their own Tilly account, go to Settings, tap Join with a code and type it in. Then you all see and add to the same profiles, receipts, budgets, goals and subscriptions, each from your own phone. A family can have up to 6 people. The person who made it can remove people or make a new code.</p></details>
       <details><summary>How do I keep my account safe?</summary><p>Use a password you don't use anywhere else, keep your recovery code somewhere safe, and turn on 2-step sign-in in Settings, then Account. With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough. Everything you store travels encrypted and is kept encrypted on our servers.</p></details>
       <details><summary>Are my receipt photos uploaded?</summary><p>No. Tilly reads receipts on your device. The photo never leaves it. Only the items you choose to add are saved to your account.</p></details>
-      <details><summary>The scanner got something wrong</summary><p>Scanning works best with a flat, well-lit receipt and the whole thing in the frame. You can fix any line before adding it, and change a saved receipt later: open Receipts, tap Edit, then Edit receipt.</p></details>
+      <details><summary>The scanner got something wrong</summary><p>Tilly tells you when the items don't add up to the printed total, so you know when to look closer. Faded print and hard shadows are the usual cause: try again in better light, with the whole receipt in the frame. You can fix any line before adding it, and change a saved receipt later: open Receipts, tap Edit, then Edit receipt.</p></details>
       <details><summary>What is a profile?</summary><p>A profile is anyone or anything you want a separate total for: you, a partner, the kids, the household or a side business. Free accounts can have 3 profiles. Pro has no limit.</p></details>
       <details><summary>How do budgets work?</summary><p>Set a monthly amount in Plan, then Budgets. Tilly shows what's left, how much you can spend each day to stay on track, and warns you when you get close. Budgets start over on the 1st of each month. The overall budget is free. Budgets for each category and person come with Pro.</p></details>
       <details><summary>How does Tilly find ways to save?</summary><p>Tilly looks at your last few months of receipts for fees, subscriptions, categories running higher than usual and stores that charge more for the same item. Each tip says how its saving was worked out. Savings are estimates, not promises.</p></details>
@@ -603,13 +564,12 @@
 <!-- ============ WHAT'S NEW ============ -->
 <div class="sheet-bg" id="sheet-new" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="new-title">
-    <div class="sheet-head"><h2 id="new-title">What's new in Tilly 2.8</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="new-title">Meet the new Tilly</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <ul class="whatsnew">
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="calendar"></span><div><strong>Returns and warranties</strong><span>Give a receipt a return-by date and a warranty, or let Tilly read the return policy off it. A new page lists them all, soonest first, and the phone app reminds you before a window closes.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="family"></span><div><strong>Split a receipt</strong><span>Pick who each item is for. Tax is shared out by what each person's items cost, and each tab shows just their part.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="tag"></span><div><strong>Notes, tags and photos</strong><span>Add a note and tags like Work or Gift, and keep the photo with the receipt, on your device only. Search finds them all. Scans Tilly isn't sure about go on a to-check list.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--accent)" data-ic="spark"></span><div><strong>Your year in review</strong><span>A quick story of your month or year in receipts, with a card to share. Plus no-spend streaks, 15 badges to earn, and Worth it? to see what you'd buy again.</span></div></li>
-      <li><span class="hl-ic" style="--c:var(--good)" data-ic="lock"></span><div><strong>Light mode and an app lock</strong><span>Pick Light, Dark or Auto in Preferences. On phones, lock Tilly with Face ID or your fingerprint, and get a heads-up before subscriptions renew.</span></div></li>
+      <li><span class="hl-ic" data-ic="seal"></span><div><strong>Every month mints its own seal</strong><span>The new Home draws an engraved seal from what you spent, like the ones on real money. Rings are categories, and the edge has a petal for each day. Tap any of them.</span></div></li>
+      <li><span class="hl-ic" data-ic="palette"></span><div><strong>A new ink every month</strong><span>December is evergreen, January is midnight blue, and so on through the year. Pro can keep one ink for good.</span></div></li>
+      <li><span class="hl-ic" data-ic="camera"></span><div><strong>A much better scanner</strong><span>Put several receipts in one photo, at any angle, or give a long one two photos. Tilly lights up each line as it reads and checks that it adds up to the printed total. All of it happens on your device.</span></div></li>
+      <li><span class="hl-ic" data-ic="receipt"></span><div><strong>Simpler everywhere</strong><span>Fewer boxes, bigger numbers, one clear thing on each page. Your receipts, profiles and settings are all as you left them.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
@@ -768,10 +728,11 @@
 </div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202612190830"></script>
-<script src="vendor/qrcode.js?v=202612190830"></script>
-<script src="vendor/supabase.js?v=202612190830"></script>
-<script src="scan.js?v=202612190830"></script>
-<script src="app.js?v=202612190830"></script>
+<script src="vendor/capacitor.js?v=202612221930"></script>
+<script src="vendor/qrcode.js?v=202612221930"></script>
+<script src="vendor/supabase.js?v=202612221930"></script>
+<script src="scan.js?v=202612221930"></script>
+<script src="engrave.js?v=202612221930"></script>
+<script src="app.js?v=202612221930"></script>
 </body>
 </html>

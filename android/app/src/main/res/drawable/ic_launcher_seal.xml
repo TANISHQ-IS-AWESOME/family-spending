@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the seal on the home screen: the app's green, a little lighter in the middle. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:type="radial" android:gradientRadius="60%p" android:centerX="0.5" android:centerY="0.45"
+        android:startColor="#0E4430" android:centerColor="#0A2C1F" android:endColor="#061B12"/>
+</shape>

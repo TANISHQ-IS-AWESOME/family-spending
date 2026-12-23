@@ -19,23 +19,18 @@ function copyrights(name) {
 // What ships, and where. "web" files are in vendor/ (website and phone apps); "app" ones are only in the phone apps.
 const groups = [
   { title: 'In Tilly on the web and in the phone apps', items: [
-    { pkg: 'tesseract.js', name: 'Tesseract.js', use: 'Reads the words and prices on receipt photos, on your device.', url: 'https://github.com/naptha/tesseract.js', by: 'Tesseract.js contributors' },
-    { pkg: 'tesseract.js-core', name: 'Tesseract.js Core', use: 'The Tesseract OCR engine, built to run in the browser.', url: 'https://github.com/naptha/tesseract.js-core', by: 'Tesseract.js contributors' },
-    { name: 'Tesseract OCR', version: '5', license: 'Apache-2.0', use: 'The text recognition engine inside Tesseract.js Core.', url: 'https://github.com/tesseract-ocr/tesseract', by: 'The Tesseract OCR authors' },
-    { name: 'Leptonica', license: 'Leptonica', use: 'Image processing inside Tesseract OCR.', url: 'https://github.com/DanBloomberg/leptonica', copyright: ['Copyright (C) 2001-2020 Leptonica. All rights reserved.'] },
-    { pkg: '@tesseract.js-data/eng', name: 'English text model (tessdata_best)', license: 'Apache-2.0', use: 'The trained model Tesseract uses to recognize English text.', url: 'https://github.com/tesseract-ocr/tessdata_best', by: 'The Tesseract OCR authors, packaged by the Tesseract.js project' },
-    { pkg: 'bmp-js', use: 'Part of Tesseract.js.', url: 'https://github.com/shaozilee/bmp-js' },
-    { pkg: 'idb-keyval', use: 'Part of Tesseract.js: keeps the text model saved on your device.', url: 'https://github.com/jakearchibald/idb-keyval' },
-    { pkg: 'is-electron', use: 'Part of Tesseract.js.', url: 'https://github.com/cheton/is-electron' },
-    { pkg: 'is-url', use: 'Part of Tesseract.js.', url: 'https://github.com/segmentio/is-url', by: 'Segment' },
-    { pkg: 'regenerator-runtime', use: 'Part of Tesseract.js.', url: 'https://github.com/facebook/regenerator' },
-    { pkg: 'wasm-feature-detect', use: 'Part of Tesseract.js: picks the fastest engine your device supports.', url: 'https://github.com/GoogleChromeLabs/wasm-feature-detect' },
-    { pkg: 'zlibjs', use: 'Part of Tesseract.js: unpacks the text model.', url: 'https://github.com/imaya/zlib.js' },
+    { name: 'PP-OCRv6 (PaddleOCR)', version: 'tiny detector, small recognizer', license: 'Apache-2.0', use: 'The networks that find and read the print on receipt photos, on your device.', url: 'https://github.com/PaddlePaddle/PaddleOCR', copyright: ['Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.'],
+      note: 'Changed for Tilly: cut down to the characters on US receipts, stored as 8-bit weights, and run by an engine of our own.' },
     { pkg: '@supabase/supabase-js', name: 'Supabase JavaScript client', use: 'Signs you in and keeps your receipts in sync.', url: 'https://github.com/supabase/supabase-js',
       parts: ['@supabase/auth-js', '@supabase/postgrest-js', '@supabase/realtime-js', '@supabase/storage-js', '@supabase/functions-js'] },
     { pkg: '@capacitor/core', name: 'Capacitor', use: 'Connects the app to your phone.', url: 'https://capacitorjs.com' },
     { pkg: 'qrcode-generator', name: 'QR Code Generator', use: 'Draws the QR codes for family and invite codes.', url: 'https://github.com/kazuhikoarase/qrcode-generator',
       copyright: ['Copyright (c) 2009 Kazuhiko Arase'], note: 'The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.' },
+  ] },
+  { title: 'Fonts', items: [
+    { name: 'Imbue', license: 'OFL-1.1', use: 'The tall letters and numbers.', url: 'https://github.com/Etcetera-Type-Co/Imbue', copyright: ['Copyright 2020 The Imbue Project Authors'] },
+    { name: 'Public Sans', license: 'OFL-1.1', use: 'Everything else you read.', url: 'https://github.com/uswds/public-sans', copyright: ['Copyright 2015 The Public Sans Project Authors'] },
+    { name: 'DM Mono', license: 'OFL-1.1', use: 'The type on paper receipts and codes.', url: 'https://github.com/googlefonts/dm-mono', copyright: ['Copyright 2020 The DM Mono Project Authors'] },
   ] },
   { title: 'In the iPhone and Android apps', items: [
     { pkg: '@capacitor/ios', name: 'Capacitor for iOS', use: 'Runs Tilly as an iPhone app.', url: 'https://capacitorjs.com' },
@@ -55,7 +50,7 @@ const groups = [
   ] },
 ];
 const LIC = {
-  MIT: ['MIT License', 'mit'], 'Apache-2.0': ['Apache License 2.0', 'apache'], 'MPL-2.0': ['Mozilla Public License 2.0', 'mpl'], Leptonica: ['Leptonica License (BSD-2-Clause)', 'leptonica'],
+  MIT: ['MIT License', 'mit'], 'Apache-2.0': ['Apache License 2.0', 'apache'], 'MPL-2.0': ['Mozilla Public License 2.0', 'mpl'], 'OFL-1.1': ['SIL Open Font License 1.1', 'ofl'],
 };
 const used = new Set();
 function entry(it) {
@@ -96,9 +91,9 @@ for (const g of groups) for (const it of g.items) {
 }
 const texts = {
   MIT: ['MIT License', 'mit', 'Each MIT-licensed project above is under this license, with the copyright notice shown with it.', mitText],
-  'Apache-2.0': ['Apache License 2.0', 'apache', '', readFileSync(nm('tesseract.js/LICENSE.md'), 'utf8')],
+  'Apache-2.0': ['Apache License 2.0', 'apache', '', readFileSync(new URL('scripts/third-party/apache-2.0.txt', root), 'utf8')],
   'MPL-2.0': ['Mozilla Public License 2.0', 'mpl', '', licenseFile('@capgo/native-purchases')],
-  Leptonica: ['Leptonica License (BSD-2-Clause)', 'leptonica', '', readFileSync(new URL('scripts/third-party/leptonica-license.txt', root), 'utf8')],
+  'OFL-1.1': ['SIL Open Font License 1.1', 'ofl', 'Each font above is under this license, with the copyright notice shown with it.', readFileSync(new URL('scripts/third-party/ofl.txt', root), 'utf8')],
 };
 const textBlocks = Object.keys(texts).filter((k) => used.has(k)).map((k) => {
   const [title, id, intro, body] = texts[k];
@@ -113,35 +108,12 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Open-source licenses · Tilly</title>
 <meta name="description" content="The open-source software Tilly is built with, and its licenses.">
-<meta name="theme-color" content="#121216">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2118">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
-<style>
-:root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
-:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
-.embed main { padding-top: 4px; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.embed .top, .embed h1 { display: none; }
-.top a { color: var(--accent); font-weight: 700; text-decoration: none; }
-.brand { font-weight: 800; font-size: 1.3rem; letter-spacing: -.03em; color: var(--ink) !important; }
-h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 6px; }
-.updated { color: var(--muted); margin: 0 0 22px; font-size: .92rem; }
-h2 { font-size: 1.15rem; margin: 30px 0 10px; letter-spacing: -.01em; scroll-margin-top: 12px; }
-a { color: var(--accent); }
-.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
-.item p { margin: 4px 0 0; }
-.item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.ver { color: var(--muted); font-size: .88rem; }
-.lic { margin-left: auto; font-size: .82rem; font-weight: 700; text-decoration: none; }
-.cr { color: var(--muted); font-size: .9rem; }
-.small { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: .78rem; line-height: 1.5; color: var(--muted); }
-</style>
+<script src="boot.js"></script>
+<script src="docs.js"></script>
+<link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <main>
@@ -150,12 +122,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); 
   <p class="updated">Tilly is built with the open-source software below. Thank you to everyone who makes it.</p>
 
 ${sections}
-
-  <h2>Fonts</h2>
-  <ul class="items">
-    <li class="item"><div class="item-head"><b>Bricolage Grotesque, Figtree and DM Mono</b><a class="lic" href="https://openfontlicense.org" rel="noopener">SIL Open Font License 1.1</a></div>
-      <p>The typefaces Tilly is set in, loaded from Google Fonts.</p></li>
-  </ul>
 
   <h2>Phone platform libraries</h2>
   <p>The Android app also includes AndroidX and Kotlin libraries (Apache License 2.0), plus Google ML Kit and the Google Play Billing Library, which are covered by Google's own terms. The iPhone app uses Apple's system frameworks.</p>

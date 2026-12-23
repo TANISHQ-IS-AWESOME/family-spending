@@ -2,7 +2,7 @@
   "appId": "io.github.tanishqisawesome.tilly",
   "appName": "Tilly",
   "webDir": "www",
-  "backgroundColor": "#121216",
+  "backgroundColor": "#0a2118",
   "ios": {
     "contentInset": "never",
     "includePlugins": [
@@ -24,7 +24,7 @@
   "plugins": {
     "LocalNotifications": {
       "smallIcon": "ic_stat_tilly",
-      "iconColor": "#E8B04B"
+      "iconColor": "#7FD6AE"
     },
     "SystemBars": {
       "style": "DARK"

@@ -1,0 +1,35 @@
+/* The legal pages: the same ink and type as the app (app.css), nothing else. */
+@font-face { font-family: Imbue; src: url(fonts/imbue-latin-opsz-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Public Sans"; src: url(fonts/public-sans-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "DM Mono"; src: url(fonts/dm-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --h: 165; --k: 1; color-scheme: dark;
+  --bg: oklch(.225 calc(.036 * var(--k)) var(--h)); --panel: oklch(.262 calc(.038 * var(--k)) var(--h)); --ink: oklch(.965 calc(.014 * var(--k)) var(--h)); --muted: oklch(.785 calc(.03 * var(--k)) var(--h));
+  --line: oklch(.96 calc(.02 * var(--k)) var(--h) / .15); --wash: oklch(.96 calc(.03 * var(--k)) var(--h) / .07); --accent: oklch(.86 calc(.105 * var(--k)) var(--h));
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: oklch(.968 calc(.011 * var(--k)) var(--h)); --panel: oklch(.99 calc(.005 * var(--k)) var(--h)); --ink: oklch(.25 calc(.045 * var(--k)) var(--h)); --muted: oklch(.47 calc(.042 * var(--k)) var(--h));
+  --line: oklch(.25 calc(.04 * var(--k)) var(--h) / .15); --wash: oklch(.3 calc(.05 * var(--k)) var(--h) / .055); --accent: oklch(.43 calc(.1 * var(--k)) var(--h));
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); } html.embed { background: var(--panel); }
+body { margin: 0; color: var(--ink); font: 400 17px/1.62 "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
+main { max-width: 43rem; margin: 0 auto; padding: 30px max(22px, env(safe-area-inset-right)) 72px max(22px, env(safe-area-inset-left)); }
+.embed main { padding: 2px 2px 40px; } .embed .top, .embed h1 { display: none; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 44px; }
+.brand { font: 500 2.1rem/1 Imbue, "Bodoni 72", Didot, serif; color: var(--ink) !important; text-decoration: none; }
+h1 { font: 500 clamp(3rem, 12vw, 4.4rem)/.96 Imbue, "Bodoni 72", Didot, serif; letter-spacing: -.015em; text-wrap: balance; margin: 0 0 12px; }
+.updated { color: var(--muted); margin: 0 0 30px; }
+h2 { font: 500 1.95rem/1.08 Imbue, "Bodoni 72", Didot, serif; margin: 46px 0 12px; text-wrap: balance; scroll-margin-top: 14px; }
+h3 { font-size: 1.02rem; font-weight: 600; line-height: 1.4; margin: 28px 0 6px; scroll-margin-top: 14px; }
+p, ul, ol { margin: 0 0 14px; text-wrap: pretty; }
+ul, ol { padding-left: 1.2rem; } li { margin: 8px 0; } li::marker { color: var(--muted); }
+strong, b { font-weight: 600; }
+a { color: var(--accent); text-underline-offset: 3px; } .top a { font-weight: 600; text-decoration: none; } a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.summary > strong { display: block; margin-bottom: 6px; } .summary { border-block: 1px solid var(--line); padding: 20px 0 10px; margin: 24px 0 8px; }
+.items { list-style: none; margin: 0; padding: 0; } .item { padding: 16px 0; margin: 0; border-top: 1px solid var(--line); } .item:first-child { border-top: 0; } .item p { margin: 3px 0 0; }
+.item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; } .ver, .cr { color: var(--muted); font-size: .92rem; } .lic { margin-left: auto; font-size: .9rem; font-weight: 500; }
+.small { font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 .8rem/1.6 "DM Mono", ui-monospace, Menlo, monospace; color: var(--muted); margin: 0; padding: 4px 0; }
+@media print { :root { --bg: #fff; --ink: #000; --muted: #444; --accent: #000; --line: #ccc; } .top { display: none; } }

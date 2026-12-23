@@ -5,47 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy Policy · Tilly</title>
 <meta name="description" content="What Tilly collects, why, and the choices you have.">
-<meta name="theme-color" content="#121216">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2118">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
-<style>
-:root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
-:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
-.embed main { padding-top: 4px; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.embed .top, .embed h1 { display: none; }
-.top a { color: var(--accent); font-weight: 700; text-decoration: none; }
-.brand { font-weight: 800; font-size: 1.3rem; letter-spacing: -.03em; color: var(--ink) !important; }
-h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 6px; }
-.updated { color: var(--muted); margin: 0 0 22px; font-size: .92rem; }
-h2 { font-size: 1.15rem; margin: 30px 0 8px; letter-spacing: -.01em; }
-h3 { font-size: 1rem; margin: 22px 0 6px; scroll-margin-top: 12px; }
-ol { padding-left: 1.3rem; }
-ul { padding-left: 1.2rem; }
-li { margin: 4px 0; }
-a { color: var(--accent); }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 4px 20px 16px; }
-.summary { background: var(--soft); border-radius: 14px; padding: 12px 18px; margin: 14px 0 8px; }
-.summary ul { margin: 6px 0 0; }
-</style>
+<script src="boot.js"></script>
+<script src="docs.js"></script>
+<link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <main>
   <div class="top"><a class="brand" href="./">Tilly</a><a href="./">Back to Tilly</a></div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: December 19, 2026</p>
-  <div class="box">
+  <p class="updated">Last updated: December 22, 2026</p>
   <p>This policy explains what Tilly ("we," "us") collects when you use the Tilly website and apps, why we collect it, who helps us run the service, and the choices you have.</p>
 
   <div class="summary"><strong>The short version</strong>
     <ul>
       <li>Your receipts are yours. We use them only to run Tilly for you.</li>
-      <li>Receipt photos are read on your device and never uploaded. If you keep a photo with a receipt, it stays on that device only.</li>
-      <li>No ads, no selling your data, and no third-party tracking or analytics.</li>
+      <li>Receipt photos are read on your device and never uploaded. If you keep a picture of a receipt, it stays on that device only.</li>
+      <li>No ads, no selling your data, and nothing that follows you across other apps or websites.</li>
       <li>Tilly Coach asks before it uses AI. Only if you allow it are your questions sent to Anthropic's AI to write replies, plus a summary of your totals if you turn that on too.</li>
       <li>Family sharing is optional. Everyone in a family sees the family's profiles and receipts, and each other's email addresses.</li>
       <li>Your data is encrypted on the way to our servers and while it's stored there.</li>
@@ -72,7 +50,7 @@ a { color: var(--accent); }
     <li><strong>In your account,</strong> in our database at Supabase. Database rules make sure each account can read and change only its own data, or its family's.</li>
     <li><strong>In your family,</strong> if you're in one. A family's profiles, receipts, subscriptions, budgets and goals are stored under the account of the person who made the family. Everyone in the family can see and change them, and sees the email addresses of the others in it. Receipts you had before joining stay in your own account unless you choose to add them to the family.</li>
     <li><strong>On your device.</strong> Tilly keeps a copy of your account's data, your preferences (like currency, accent color, theme, the app lock, reminders and whether Tilly Coach may use AI), which badges you've seen and your sign-in in your browser's or app's storage, so it opens quickly and works offline. Signing out removes the copy of your data from that device and cancels the reminders Tilly set on it.</li>
-    <li><strong>Receipt photos you keep.</strong> If you keep the photo of a receipt, it's saved only in that device's app or browser storage. It's never uploaded, it isn't in your exports or backups, and your family can't see it. Photos stay on the device after you sign out, so they're there when you sign back in. You can delete them one at a time from a receipt, or all at once in Settings, then Your data. Deleting the app or clearing your browser's data deletes them for good.</li>
+    <li><strong>Receipt photos you keep.</strong> If you keep the picture of a receipt, Tilly cuts the receipt out of your photo and saves it only in that device's app or browser storage. It's never uploaded, it isn't in your exports or backups, and your family can't see it. Photos stay on the device after you sign out, so they're there when you sign back in. You can delete them one at a time from a receipt, or all at once in Settings, then Your data. Deleting the app or clearing your browser's data deletes them for good.</li>
   </ul>
 
   <h2>3. How we use it</h2>
@@ -91,7 +69,7 @@ a { color: var(--accent); }
   <ul>
     <li><strong>Supabase</strong> hosts our database, sign-in system and server functions.</li>
     <li><strong>GitHub Pages</strong> hosts the Tilly website files and receives standard request information when you load the site.</li>
-    <li><strong>Google Fonts</strong> supplies the fonts in the app, so Google receives your IP address and browser details when the fonts load.</li>
+    <li><strong>Google's document scanner</strong> opens when you tap Take photo in the Android app. It runs on your phone and doesn't send your photos to Google, but like all of Google's ML Kit tools, it sends Google technical information about how it performs and is used, such as the kind of phone and the app version.</li>
     <li><strong>Stripe</strong> processes payments if you subscribe to Pro on the website or in the Android app from our site.</li>
     <li><strong>Apple and Google</strong> process payments if you subscribe in the App Store or Google Play, under their own privacy policies. After you've used the phone app for a while, Tilly may ask Apple or Google to show their rating prompt. Any rating or review you leave goes to them, not to us.</li>
     <li><strong>Anthropic</strong> provides the AI behind Tilly Coach. If you allow AI answers, your messages in the coach, and your spending summary if you turned it on, are sent to Anthropic to write each reply. Under its terms for businesses that use its API, Anthropic doesn't train its models on them and deletes them within 30 days, unless it needs to keep them longer to enforce its usage policy or for safety reviews, or the law requires it.</li>
@@ -137,7 +115,6 @@ a { color: var(--accent); }
 
   <h2>11. Contact</h2>
   <p>Questions or requests about your privacy: in the app, go to Settings, then Help &amp; support, then Contact support, and choose "Privacy or my data."</p>
-  </div>
 </main>
 </body>
 </html>

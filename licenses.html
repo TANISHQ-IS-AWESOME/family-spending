@@ -5,35 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Open-source licenses · Tilly</title>
 <meta name="description" content="The open-source software Tilly is built with, and its licenses.">
-<meta name="theme-color" content="#121216">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2118">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
-<style>
-:root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
-:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
-.embed main { padding-top: 4px; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.embed .top, .embed h1 { display: none; }
-.top a { color: var(--accent); font-weight: 700; text-decoration: none; }
-.brand { font-weight: 800; font-size: 1.3rem; letter-spacing: -.03em; color: var(--ink) !important; }
-h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 6px; }
-.updated { color: var(--muted); margin: 0 0 22px; font-size: .92rem; }
-h2 { font-size: 1.15rem; margin: 30px 0 10px; letter-spacing: -.01em; scroll-margin-top: 12px; }
-a { color: var(--accent); }
-.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.item { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; }
-.item p { margin: 4px 0 0; }
-.item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-.ver { color: var(--muted); font-size: .88rem; }
-.lic { margin-left: auto; font-size: .82rem; font-weight: 700; text-decoration: none; }
-.cr { color: var(--muted); font-size: .9rem; }
-.small { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: .78rem; line-height: 1.5; color: var(--muted); }
-</style>
+<script src="boot.js"></script>
+<script src="docs.js"></script>
+<link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <main>
@@ -44,88 +21,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); 
   <h2>In Tilly on the web and in the phone apps</h2>
   <ul class="items">
     <li class="item">
-      <div class="item-head"><b>Tesseract.js</b> <span class="ver">5.1.1</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>Reads the words and prices on receipt photos, on your device.</p>
-      <p class="cr">By Tesseract.js contributors</p>
-      
-      <p class="small"><a href="https://github.com/naptha/tesseract.js" rel="noopener">github.com/naptha/tesseract.js</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>Tesseract.js Core</b> <span class="ver">5.1.1</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>The Tesseract OCR engine, built to run in the browser.</p>
-      <p class="cr">By Tesseract.js contributors</p>
-      
-      <p class="small"><a href="https://github.com/naptha/tesseract.js-core" rel="noopener">github.com/naptha/tesseract.js-core</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>Tesseract OCR</b> <span class="ver">5</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>The text recognition engine inside Tesseract.js Core.</p>
-      <p class="cr">By The Tesseract OCR authors</p>
-      
-      <p class="small"><a href="https://github.com/tesseract-ocr/tesseract" rel="noopener">github.com/tesseract-ocr/tesseract</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>Leptonica</b><a class="lic" href="#leptonica">Leptonica License (BSD-2-Clause)</a></div>
-      <p>Image processing inside Tesseract OCR.</p>
-      <p class="cr">Copyright (C) 2001-2020 Leptonica. All rights reserved.</p>
-      
-      <p class="small"><a href="https://github.com/DanBloomberg/leptonica" rel="noopener">github.com/DanBloomberg/leptonica</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>English text model (tessdata_best)</b> <span class="ver">1.0.0</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>The trained model Tesseract uses to recognize English text.</p>
-      <p class="cr">By The Tesseract OCR authors, packaged by the Tesseract.js project</p>
-      
-      <p class="small"><a href="https://github.com/tesseract-ocr/tessdata_best" rel="noopener">github.com/tesseract-ocr/tessdata_best</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>bmp-js</b> <span class="ver">0.1.0</span><a class="lic" href="#mit">MIT License</a></div>
-      <p>Part of Tesseract.js.</p>
-      <p class="cr">Copyright (c) 2014 @丝刀口</p>
-      
-      <p class="small"><a href="https://github.com/shaozilee/bmp-js" rel="noopener">github.com/shaozilee/bmp-js</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>idb-keyval</b> <span class="ver">6.3.0</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>Part of Tesseract.js: keeps the text model saved on your device.</p>
-      <p class="cr">Copyright 2016, Jake Archibald</p>
-      
-      <p class="small"><a href="https://github.com/jakearchibald/idb-keyval" rel="noopener">github.com/jakearchibald/idb-keyval</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>is-electron</b> <span class="ver">2.2.2</span><a class="lic" href="#mit">MIT License</a></div>
-      <p>Part of Tesseract.js.</p>
-      <p class="cr">Copyright (c) 2016-2018 Cheton Wu</p>
-      
-      <p class="small"><a href="https://github.com/cheton/is-electron" rel="noopener">github.com/cheton/is-electron</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>is-url</b> <span class="ver">1.2.4</span><a class="lic" href="#mit">MIT License</a></div>
-      <p>Part of Tesseract.js.</p>
-      <p class="cr">By Segment</p>
-      
-      <p class="small"><a href="https://github.com/segmentio/is-url" rel="noopener">github.com/segmentio/is-url</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>regenerator-runtime</b> <span class="ver">0.13.11</span><a class="lic" href="#mit">MIT License</a></div>
-      <p>Part of Tesseract.js.</p>
-      <p class="cr">Copyright (c) 2014-present, Facebook, Inc.</p>
-      
-      <p class="small"><a href="https://github.com/facebook/regenerator" rel="noopener">github.com/facebook/regenerator</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>wasm-feature-detect</b> <span class="ver">1.10.1</span><a class="lic" href="#apache">Apache License 2.0</a></div>
-      <p>Part of Tesseract.js: picks the fastest engine your device supports.</p>
-      <p class="cr">Copyright 2017 Google Inc.</p>
-      
-      <p class="small"><a href="https://github.com/GoogleChromeLabs/wasm-feature-detect" rel="noopener">github.com/GoogleChromeLabs/wasm-feature-detect</a></p>
-    </li>
-    <li class="item">
-      <div class="item-head"><b>zlibjs</b> <span class="ver">0.3.1</span><a class="lic" href="#mit">MIT License</a></div>
-      <p>Part of Tesseract.js: unpacks the text model.</p>
-      <p class="cr">Copyright (c) 2012 imaya</p>
-      
-      <p class="small"><a href="https://github.com/imaya/zlib.js" rel="noopener">github.com/imaya/zlib.js</a></p>
+      <div class="item-head"><b>PP-OCRv6 (PaddleOCR)</b> <span class="ver">tiny detector, small recognizer</span><a class="lic" href="#apache">Apache License 2.0</a></div>
+      <p>The networks that find and read the print on receipt photos, on your device.</p>
+      <p class="cr">Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.</p>
+      <p class="small">Changed for Tilly: cut down to the characters on US receipts, stored as 8-bit weights, and run by an engine of our own.</p>
+      <p class="small"><a href="https://github.com/PaddlePaddle/PaddleOCR" rel="noopener">github.com/PaddlePaddle/PaddleOCR</a></p>
     </li>
     <li class="item">
       <div class="item-head"><b>Supabase JavaScript client</b> <span class="ver">2.45.4</span><a class="lic" href="#mit">MIT License</a></div>
@@ -147,6 +47,31 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); 
       <p class="cr">Copyright (c) 2009 Kazuhiko Arase</p>
       <p class="small">The word &quot;QR Code&quot; is a registered trademark of DENSO WAVE INCORPORATED.</p>
       <p class="small"><a href="https://github.com/kazuhikoarase/qrcode-generator" rel="noopener">github.com/kazuhikoarase/qrcode-generator</a></p>
+    </li>
+  </ul>
+
+  <h2>Fonts</h2>
+  <ul class="items">
+    <li class="item">
+      <div class="item-head"><b>Imbue</b><a class="lic" href="#ofl">SIL Open Font License 1.1</a></div>
+      <p>The tall letters and numbers.</p>
+      <p class="cr">Copyright 2020 The Imbue Project Authors</p>
+      
+      <p class="small"><a href="https://github.com/Etcetera-Type-Co/Imbue" rel="noopener">github.com/Etcetera-Type-Co/Imbue</a></p>
+    </li>
+    <li class="item">
+      <div class="item-head"><b>Public Sans</b><a class="lic" href="#ofl">SIL Open Font License 1.1</a></div>
+      <p>Everything else you read.</p>
+      <p class="cr">Copyright 2015 The Public Sans Project Authors</p>
+      
+      <p class="small"><a href="https://github.com/uswds/public-sans" rel="noopener">github.com/uswds/public-sans</a></p>
+    </li>
+    <li class="item">
+      <div class="item-head"><b>DM Mono</b><a class="lic" href="#ofl">SIL Open Font License 1.1</a></div>
+      <p>The type on paper receipts and codes.</p>
+      <p class="cr">Copyright 2020 The DM Mono Project Authors</p>
+      
+      <p class="small"><a href="https://github.com/googlefonts/dm-mono" rel="noopener">github.com/googlefonts/dm-mono</a></p>
     </li>
   </ul>
 
@@ -243,12 +168,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--panel); 
       <p class="small">Used without changes. Its source code is available at the link above.</p>
       <p class="small"><a href="https://github.com/Cap-go/capacitor-native-purchases" rel="noopener">github.com/Cap-go/capacitor-native-purchases</a></p>
     </li>
-  </ul>
-
-  <h2>Fonts</h2>
-  <ul class="items">
-    <li class="item"><div class="item-head"><b>Bricolage Grotesque, Figtree and DM Mono</b><a class="lic" href="https://openfontlicense.org" rel="noopener">SIL Open Font License 1.1</a></div>
-      <p>The typefaces Tilly is set in, loaded from Google Fonts.</p></li>
   </ul>
 
   <h2>Phone platform libraries</h2>
@@ -443,7 +362,7 @@ THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRES
    APPENDIX: How to apply the Apache License to your work.
 
       To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets &quot;{}&quot;
+      boilerplate notice, with the fields enclosed by brackets &quot;[]&quot;
       replaced with your own identifying information. (Don't include
       the brackets!)  The text should be enclosed in the appropriate
       comment syntax for the file format. We also recommend that a
@@ -451,7 +370,7 @@ THE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRES
       same &quot;printed page&quot; as the copyright notice for easier
       identification within third-party archives.
 
-   Copyright {yyyy} {name of copyright owner}
+   Copyright (c) 2016 PaddlePaddle Authors. All Rights Reserved.
 
    Licensed under the Apache License, Version 2.0 (the &quot;License&quot;);
    you may not use this file except in compliance with the License.
@@ -840,32 +759,99 @@ Exhibit B - &quot;Incompatible With Secondary Licenses&quot; Notice
   This Source Code Form is &quot;Incompatible With Secondary Licenses&quot;, as
   defined by the Mozilla Public License, v. 2.0.</pre>
 
-  <h2 id="leptonica">Leptonica License (BSD-2-Clause)</h2>
-  <pre>/*====================================================================*
- -  Copyright (C) 2001-2020 Leptonica.  All rights reserved.
- -
- -  Redistribution and use in source and binary forms, with or without
- -  modification, are permitted provided that the following conditions
- -  are met:
- -  1. Redistributions of source code must retain the above copyright
- -     notice, this list of conditions and the following disclaimer.
- -  2. Redistributions in binary form must reproduce the above
- -     copyright notice, this list of conditions and the following
- -     disclaimer in the documentation and/or other materials
- -     provided with the distribution.
- -
- -  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
- -  ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
- -  LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
- -  A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL ANY
- -  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
- -  EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
- -  PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
- -  PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
- -  OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
- -  NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
- -  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- *====================================================================*/</pre>
+  <h2 id="ofl">SIL Open Font License 1.1</h2>
+  <p>Each font above is under this license, with the copyright notice shown with it.</p>
+  <pre>This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+&quot;Font Software&quot; refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+&quot;Reserved Font Name&quot; refers to any names specified as such after the
+copyright statement(s).
+
+&quot;Original Version&quot; refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+&quot;Modified Version&quot; refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+&quot;Author&quot; refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION &amp; CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.</pre>
 </main>
 </body>
 </html>

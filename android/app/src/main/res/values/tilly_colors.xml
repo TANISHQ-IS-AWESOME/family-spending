@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Tilly opens on charcoal (dark is the default theme), gold for the brand -->
-    <color name="tilly_bg">#121216</color>
-    <color name="tilly_gold">#E8B04B</color>
+    <!-- Tilly opens on its deep green ink (dark is the default theme) -->
+    <color name="tilly_bg">#0A2118</color>
 </resources>

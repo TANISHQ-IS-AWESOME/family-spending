@@ -10,7 +10,7 @@ Use this text for the App Store and Google Play. Character limits are in bracket
 ## Description [4000]
 Tilly keeps every receipt in one place and shows exactly who spent what.
 
-Snap a receipt and Tilly reads the items and prices for you, right on your phone. Pick whose it is (you, a partner, the kids, the household or a side business) and Tilly keeps a running total for everyone, month by month.
+Snap a receipt and Tilly reads the items and prices for you, right on your phone, then checks that they add up to the printed total. Got a pile? Put several in one photo. Pick whose it is (you, a partner, the kids, the household or a side business) and Tilly keeps a running total for everyone, month by month.
 
 SEE WHERE IT GOES
 • Totals by person, category, store, day and month, with tax kept separate
@@ -59,7 +59,7 @@ Privacy Policy: https://tanishq-is-awesome.github.io/family-spending/privacy.htm
 receipts,budget,expense,spending,family,scanner,grocery,savings,money,tracker,split,warranty
 
 ## Promotional text (App Store) [170]
-New: return and warranty reminders, split receipts, your year in review, badges, light mode and a Face ID lock. Plus family sharing for your whole home.
+A whole new Tilly: every month mints its own engraved seal, drawn from your spending. Plus a much better scanner that reads several receipts in one photo.
 
 ## Category
 - App Store: Finance (secondary: Productivity)
@@ -86,7 +86,8 @@ Tilly collects only what it needs to run your account. Nothing is used for track
 | Financial info: receipts, items, prices, budgets, and the notes, tags, return and warranty dates and worth-it marks you add | Yes ("Other financial info") | Yes | App functionality | Yes, you choose what to add |
 | Customer support messages | Yes | Yes | Customer support | Yes |
 | Tilly Coach messages ("Other user content"), and the spending summary if the person turns it on ("Other financial info") | Yes, only after the person allows AI answers: sent to Anthropic to write the reply, not stored by Tilly. Anthropic deletes API data within 30 days | Not linked when they reach Anthropic (no name, email or account ID is sent) | App functionality | Yes: the coach asks first, and it can be turned off in Settings > Your data |
-| Photos | No: receipt photos are read on the device and never leave it. Photos a person keeps with a receipt are stored only on that device (not collected) | | | |
+| Photos | No: receipt photos are read on the device and never leave it. Pictures a person keeps with a receipt are stored only on that device (not collected) | | | |
+| Android only: device and app details, performance and diagnostics from Google's document scanner (ML Kit) | Yes, collected by Google, not by Tilly. Photos are not included. Google's list: https://developers.google.com/ml-kit/android-data-disclosure | No | Analytics, app functionality | Yes: only when Take photo is used |
 | Face or fingerprint data | No: the phone checks Face ID, Touch ID or a fingerprint and tells Tilly only whether it matched | | | |
 | Location, contacts, browsing history, identifiers for ads, analytics | No | | | |
 
@@ -101,7 +102,7 @@ Tilly Coach (the chat button at the top) can use Claude, an AI model from Anthro
 
 The app opens with a short intro the first time. Everything else is in the menu (top left): Plan, Insights and Settings each have a page per section. Account deletion is in Settings > Account.
 
-New in 2.8, all optional: return and warranty dates, notes, tags and a kept photo on each receipt (tap a receipt, then Details), splitting a receipt between profiles (needs 2 profiles; Split between people in the add screen), a month and year in review (Insights > Months & tax), streaks and badges, a light theme (Settings > Preferences), reminders before renewals, returns and warranty ends (local notifications, Settings > Preferences), and an app lock (Settings > Account > Face ID lock, off by default; it uses the system Face ID prompt, and NSFaceIDUsageDescription explains why). The rating prompt uses the system API (SKStoreReviewController), only after 8 receipts and 3 days of use and at most once every 120 days.
+New in 3.0: a new design and a new on-device receipt reader. Nothing about accounts, data or purchases changed. Since 2.8, all optional: return and warranty dates, notes, tags and a kept photo on each receipt (tap a receipt, then Details), splitting a receipt between profiles (needs 2 profiles; Split between people in the add screen), a month and year in review (Insights > Months & tax), streaks and badges, a light theme (Settings > Preferences), reminders before renewals, returns and warranty ends (local notifications, Settings > Preferences), and an app lock (Settings > Account > Face ID lock, off by default; it uses the system Face ID prompt, and NSFaceIDUsageDescription explains why). The rating prompt uses the system API (SKStoreReviewController), only after 8 receipts and 3 days of use and at most once every 120 days.
 
 Pro is sold with in-app purchase (tilly_pro_monthly and tilly_pro_yearly). Restore purchases is on the Pro screen. Pro bought on the website also works in the app, because it belongs to the Tilly account.
 

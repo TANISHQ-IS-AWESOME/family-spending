@@ -5,39 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Terms of Service · Tilly</title>
 <meta name="description" content="The terms for using Tilly and Tilly Pro.">
-<meta name="theme-color" content="#121216">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a2118">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="icon-192.png" type="image/png">
-<script>try{var q=new URLSearchParams(location.search);if(q.get('embed'))document.documentElement.classList.add('embed');if(q.get('theme')==='light')document.documentElement.classList.add('light');}catch(e){}</script>
-<style>
-:root { --bg: #121216; --panel: #1C1C22; --ink: #F3EFE6; --muted: #A7A298; --line: #2D2D34; --accent: #E8B04B; --soft: #25252C; color-scheme: dark; }
-:root.light { --bg: #F3F3F6; --panel: #FFFFFF; --ink: #18181D; --muted: #5B5963; --line: #E0DFE6; --accent: #946510; --soft: #F0F0F4; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-main { max-width: 46rem; margin: 0 auto; padding: 28px max(18px, env(safe-area-inset-right)) 56px max(18px, env(safe-area-inset-left)); }
-.embed main { padding-top: 4px; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
-.embed .top, .embed h1 { display: none; }
-.top a { color: var(--accent); font-weight: 700; text-decoration: none; }
-.brand { font-weight: 800; font-size: 1.3rem; letter-spacing: -.03em; color: var(--ink) !important; }
-h1 { font-size: clamp(1.8rem, 6vw, 2.4rem); line-height: 1.1; letter-spacing: -.03em; margin: 0 0 6px; }
-.updated { color: var(--muted); margin: 0 0 22px; font-size: .92rem; }
-h2 { font-size: 1.15rem; margin: 30px 0 8px; letter-spacing: -.01em; }
-p, li { color: var(--ink); }
-ul { padding-left: 1.2rem; }
-li { margin: 4px 0; }
-a { color: var(--accent); }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 4px 20px 16px; }
-.summary { background: var(--soft); border-radius: 14px; padding: 12px 18px; margin: 0 0 8px; }
-.summary strong { display: block; margin-bottom: 4px; }
-</style>
+<script src="boot.js"></script>
+<script src="docs.js"></script>
+<link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <main>
   <div class="top"><a class="brand" href="./">Tilly</a><a href="./">Back to Tilly</a></div>
   <h1>Terms of Service</h1>
-  <p class="updated">Last updated: December 19, 2026</p>
-  <div class="box">
+  <p class="updated">Last updated: December 22, 2026</p>
   <p>These Terms of Service ("Terms") are an agreement between you and Tilly ("Tilly," "we," "us") about your use of the Tilly website and apps (together, the "Service"). By creating an account or using the Service, you agree to these Terms and to our <a href="privacy.html">Privacy Policy</a>. If you don't agree, please don't use the Service.</p>
 
   <div class="summary"><strong>The short version</strong>Your receipts are yours. Tilly helps you track spending but isn't financial advice. Pro is optional, the free trial never charges you, and paid plans renew until you cancel, which you can do any time.</div>
@@ -99,7 +78,7 @@ a { color: var(--accent); }
   <p>Receipt scanning, automatic categories, currency conversion and calculations can make mistakes. Tilly Coach's answers, whether written by AI or taken from the built-in guide, can be wrong, incomplete or out of date. Exchange rates come from third-party services and may be out of date. Store and price comparisons use only the receipts you added, so they may not match today's prices or compare identical products. Return-by and warranty dates are the ones you pick or the ones Tilly read off a receipt, and reminders depend on your phone's notification settings, so they can be wrong or not arrive. The store's own return policy and the warranty's terms are what count. Always check numbers and dates that matter to you.</p>
 
   <h2>8. Other companies' services</h2>
-  <p>Tilly relies on other companies to work, including Supabase (accounts, data storage and server functions), GitHub Pages (website hosting), Stripe (payments, if you subscribe), Anthropic (the AI behind Tilly Coach), Google Fonts (fonts on the website) and public exchange-rate services. Their own terms and privacy policies apply to their services, and we're not responsible for services we don't control. Tilly also includes open-source software, which is covered by its own licenses, listed on the <a href="licenses.html">Open-source licenses</a> page.</p>
+  <p>Tilly relies on other companies to work, including Supabase (accounts, data storage and server functions), GitHub Pages (website hosting), Stripe (payments, if you subscribe), Anthropic (the AI behind Tilly Coach) and public exchange-rate services. Their own terms and privacy policies apply to their services, and we're not responsible for services we don't control. Tilly also includes open-source software, which is covered by its own licenses, listed on the <a href="licenses.html">Open-source licenses</a> page.</p>
 
   <h2>9. Changes to the Service</h2>
   <p>We may add, change or remove features, or change free and Pro limits. If we ever stop offering the Service, we'll try to give you reasonable notice and a way to export your data.</p>
@@ -127,7 +106,6 @@ a { color: var(--accent); }
 
   <h2>17. Contact</h2>
   <p>Questions about these Terms? Contact us in the app: Settings, then Help &amp; support, then Contact support.</p>
-  </div>
 </main>
 </body>
 </html>

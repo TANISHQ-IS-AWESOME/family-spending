@@ -2,7 +2,7 @@
 
 Keep every receipt, see who spent what, and find ways to save. Scan a receipt, pick a profile, and Tilly keeps totals by month, category, store and day, with tax kept separate. Budgets, savings goals and subscriptions live under Plan, and Insights shows ways to save worked out from your own receipts. Every page is in the menu: a drawer from the button at the top left on phones, and a sidebar on wide screens.
 
-- **Web app:** served by GitHub Pages straight from this folder (`index.html`, `app.css`, `app.js`, `scan.js`, `vendor/`).
+- **Web app:** served by GitHub Pages straight from this folder (`index.html`, `app.css`, `app.js`, `engrave.js`, `scan.js`, `reader.js`, `fonts/`, `vendor/`).
 - **Phone app:** the same files, packaged with [Capacitor](https://capacitorjs.com) in `android/` and `ios/`.
 - **Data:** Supabase. Tables `sp_profiles`, `sp_purchases`, `sp_taxes`, `sp_receipts` (a receipt's note, tags, return-by and warranty dates and to-check flag, keyed by the receipt id that its items and tax share), `sp_subscriptions`, `sp_budgets` and `sp_goals` are protected by row-level security, so each account only reads and writes its own rows. The `account` edge function handles sign-up, recovery codes and account deletion. Edge function sources are in `supabase/functions/`.
 - **Legal:** `terms.html`, `privacy.html` (with account deletion steps at `#delete-account`) and `licenses.html`, linked from sign-up, the Pro screen, Help and Settings. Have them reviewed before charging money. `licenses.html` is generated from `node_modules` by `npm run licenses`: run it after changing a library.
@@ -24,19 +24,18 @@ npm run ios       # builds www/, syncs, opens Xcode (Mac only)
 
 Then press Run in Android Studio or Xcode to put it on a phone or emulator.
 
-After changing `index.html`, `app.css`, `app.js` or `scan.js`, run `npm run sync` to copy the changes into both phone projects.
+After changing any of the web files, run `npm run sync` to copy the changes into both phone projects.
 If you update a library in `package.json`, run `npm run vendor` to refresh `vendor/`.
+
+## The look
+
+Each month is an engraved seal, like the ones on banknotes, drawn on a canvas from real spending (`engrave.js`): a ring per category or person, a petal per day. Every month has its own ink, set as three numbers (`--h`, `--h2`, `--k`) that all the colors in `app.css` are worked out from. `boot.js` picks the ink before the first paint, and `app.js` changes it with the month. Everything around the seal is plain type, space and thin lines. The fonts (Imbue, Public Sans and DM Mono) are in `fonts/`.
 
 ## Receipt scanner
 
-`scan.js` reads receipts on the device with Tesseract (bundled in `vendor/tesseract/`, so it works offline and nothing is uploaded). Before Tesseract sees the photo, the scanner:
+Receipts are read on the device, so scanning works offline and nothing is uploaded. `reader.js` runs in background workers and does the seeing: it finds the lines of print in the photo, sorts them into receipts (there can be several, at any angle), takes a level close-up of each and reads it. The networks are PP-OCRv6 from PaddleOCR, cut down for US receipts and run by a small engine of our own; `engine/README.md` has the details and `engine/build.sh` rebuilds `vendor/reader/` from scratch.
 
-1. turns the photo so the printed lines run level;
-2. finds the receipt: the blank gaps between printed lines are long, clean, bright runs, which a speckled counter, a hand or a table never has;
-3. measures the height of the printed text from those gaps, cuts the receipt out of the full-size photo and scales it so the text is about 40 pixels tall;
-4. straightens curled receipts band by band, and evens out shadows.
-
-The parser then works out the store (from the name and words like "Your Neighborhood Market" or "VIC savings"), the date, the items with their discounts and weights, the tax and the total, and checks them against each other (items + tax = total) to drop stray lines. It also reads a printed return policy ("Return by 01/10/2027", "Returns within 90 days") and fills in the return-by date.
+`scan.js` does the understanding. It puts the words back into printed rows, even on curled paper, then works out the store, the date, the items with their discounts and weights, the tax and the total. A receipt checks itself: items + tax = total. When that fails it takes a second, closer look, and when a single digit or a single missing price explains the difference, it fills that in and marks the line. It also reads a printed return policy ("Return by 01/10/2027", "Returns within 90 days") and fills in the return-by date.
 
 If the total doesn't match the items and tax, or no date or store was found, the receipt is saved with a to-check note and shows up under To check on the Receipts page.
 
@@ -50,7 +49,7 @@ If the total doesn't match the items and tax, or no date or store was found, the
 
 ## Phone-only features
 
-- **Camera:** native camera. On Android, Google's document scanner finds the receipt's edges and flattens it first.
+- **Camera:** native camera. On Android, Google's document scanner opens instead: it finds the receipt's edges, and takes up to 10 pages in a row.
 - **Monthly reminder:** a local notification on the 1st at 9 AM with last month's total (Settings → Notifications).
 - **Renewal, return and warranty reminders:** local notifications at 9 AM, 1 or 3 days before a subscription renews, 3 days and 1 day before a return window closes, and 30 and 7 days before a warranty ends (up to 48 at a time). Signing out cancels them.
 - **App lock:** Face ID, Touch ID or a fingerprint (`@capgo/capacitor-native-biometric`). The app switcher shows a lock screen, and coming back within a minute doesn't ask again.

@@ -1,6 +1,6 @@
 {
   "name": "tilly",
-  "version": "2.8.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Tilly: keep every receipt, see who spent what, and find ways to save.",
   "scripts": {
@@ -28,10 +28,7 @@
     "@capgo/capacitor-native-biometric": "8.9.3",
     "@capgo/native-purchases": "8.11.0",
     "@supabase/supabase-js": "2.45.4",
-    "@tesseract.js-data/eng": "1.0.0",
-    "qrcode-generator": "1.4.4",
-    "tesseract.js": "5.1.1",
-    "tesseract.js-core": "5.1.1"
+    "qrcode-generator": "1.4.4"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2"
