@@ -12,7 +12,10 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 // several, with commas, tried in order.
 
 const AI = "groq";
-const KEY = Deno.env.get("GROQ_API_KEY") || "";
+// The key as it was meant: without spaces, line breaks, quotes or "GROQ_API_KEY=" that came along when it was pasted.
+const KEY = (Deno.env.get("GROQ_API_KEY") || "").replace(/[\s"'`\u2018\u2019\u201c\u201d\u200b-\u200d\ufeff]/g, "").replace(/^(export)?GROQ_API_KEY[=:]/i, "");
+// What a refused key looks like, for the log: enough to see what went wrong, and nothing of the key itself.
+const keyLooks = () => `${KEY.length} characters, ` + (/[.*\u2022\u2026]/.test(KEY) ? "partly hidden behind dots or stars, so it was copied from a list" : KEY.startsWith("gsk_") ? "starts like a Groq key" : KEY.startsWith("xai-") ? "a key for Grok from xAI, which is another company" : "doesn't start with gsk_ like Groq's keys do");
 // The free plan's limits are counted for each model, so when one runs out the next one answers.
 const MODELS = (Deno.env.get("COACH_MODEL") || "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",").map((m) => m.trim()).filter(Boolean);
 const LIMITS = { free: 20, pro: 50 }; // messages per account per day
@@ -218,7 +221,7 @@ Deno.serve(async (req) => {
   if (count === -1) return json({ error: "daily_limit", limit }, 429);
 
   // nothing about who the person is goes along: no name, email or account id
-  let upstream: Response | null = null, full = false;
+  let upstream: Response | null = null, full = false, refused = false;
   for (const model of MODELS) {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
@@ -228,12 +231,13 @@ Deno.serve(async (req) => {
     }).catch((e) => { console.error("coach", model, "unreachable", String(e)); return null; });
     if (res?.ok && res.body) { upstream = res; break; }
     if (!res) continue;
-    const why = await res.json().then((d) => d?.error?.code || d?.error?.type || "", () => "");
+    const why = await res.json().then((d) => `${d?.error?.code || d?.error?.type || ""}: ${d?.error?.message || ""}`.slice(0, 260), () => "");
     console.error("coach", model, res.status, why);
-    if (res.status === 401 || res.status === 403) { console.error("coach: Groq refused the key. Check GROQ_API_KEY in Edge Functions > Secrets."); break; }
+    if (res.status === 401) { refused = true; console.error(`coach: Groq refused the key in GROQ_API_KEY (${keyLooks()}). Save a new one in Edge Functions > Secrets.`); break; }
+    if (res.status === 403) refused = true; // this account may not use that model, but maybe the next one
     if (res.status === 429 || res.status === 413 || res.status >= 498) full = true; // out of room, or busy
   }
-  if (!upstream) return json({ error: full ? "coach_busy" : "server_error" }, 502);
+  if (!upstream) return json({ error: refused ? "coach_key" : full ? "coach_busy" : "server_error" }, 502);
 
   // pass along only the reply's words, as they arrive
   const enc = new TextEncoder();

@@ -3773,6 +3773,7 @@
     not_signed_in: 'Sign in again to use the coach. Meanwhile, here\'s what the Tilly guide says.',
     unreachable: "I couldn't reach the coach just now. Here's what the Tilly guide says.",
     busy: "The coach is busy right now. Here's what the Tilly guide says.",
+    broken: "The coach's AI isn't working right now, and that's on our end. Here's what the Tilly guide says.",
   };
   async function sendCoach(text) {
     text = String(text || '').trim().slice(0, 800);
@@ -3826,6 +3827,7 @@
         else if (c === 'coach_off') { coachOn = false; guide(''); }
         else if (c === 'daily_limit') guide(GUIDE_NOTE.daily_limit(e.limit));
         else if (c === 'not_signed_in') guide(GUIDE_NOTE.not_signed_in);
+        else if (c === 'coach_key') guide(GUIDE_NOTE.broken); // the AI company refused Tilly's key: waiting won't help
         else guide(isNetErr(e) ? GUIDE_NOTE.unreachable : GUIDE_NOTE.busy);
       }
     }
