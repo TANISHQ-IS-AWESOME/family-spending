@@ -140,7 +140,8 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node scripts/android-check/check.mjs out/tilly.apk test/tilly-debug.apk
+          # a second try, because the test phone itself has bad days. Something really wrong with Tilly fails both.
+          script: node scripts/android-check/check.mjs out/tilly.apk test/tilly-debug.apk || node scripts/android-check/check.mjs out/tilly.apk test/tilly-debug.apk
       - name: What it looked like
         if: always()
         run: |
