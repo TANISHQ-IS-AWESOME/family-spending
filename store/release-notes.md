@@ -6,6 +6,8 @@ A new Tilly, from the first screen to the last.
 - **A much better scanner.** Put several receipts in one photo, at any angle, or give a long receipt two photos. Tilly lights up each line as it reads, then checks that everything adds up to the printed total. It's all on your device, and it's about half the download it was.
 - **Pictures worth keeping.** When you keep a picture of a receipt, Tilly cuts it out of the photo and straightens it.
 - **Simpler everywhere.** Fewer boxes, bigger numbers and one clear thing on each page. Your receipts, profiles and settings are just as you left them.
+- **A much shorter menu.** Six titles instead of a long list. Plan, Insights and Settings each open a menu of their own.
+- **A new AI behind Tilly Coach.** Answers now come from an open AI model run by Groq. The company that gets your questions changed, so Tilly asks for your OK again before it sends anything.
 - **Fewer companies involved.** The fonts now come with Tilly, so nothing is loaded from Google Fonts.
 
 ## Tilly 2.8

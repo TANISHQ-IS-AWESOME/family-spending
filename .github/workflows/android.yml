@@ -1,17 +1,19 @@
 name: Android app
 
-# Builds the Android app on every change. Publishing a GitHub release (or pushing a tag like v2.3.1)
-# builds the app for that version and attaches it to the release:
+# Builds the Android app on every change and tries it on a real Android system (an emulator). Pushing a version tag
+# like v3.0.0 also makes a GitHub release with:
 #  - tilly.apk        the app people download from the website (pays with Stripe: Google Pay or any card)
 #  - tilly-play.aab   the bundle for Google Play (pays with Google Play Billing)
-# Releases are signed with your key from these repository secrets (see store/README.md):
-#   TILLY_KEYSTORE_BASE64, TILLY_KEYSTORE_PASSWORD, TILLY_KEY_ALIAS, TILLY_KEY_PASSWORD
-# Until they're set, a release is signed with a one-time key instead: it installs fine, but the next
-# release can't update it in place, and no Google Play bundle is attached.
+# Releases are only ever signed with Tilly's permanent key, because Android installs an update only when it's signed
+# with the same key as the app it replaces. There are two ways (see store/README.md):
+#  - on GitHub, once these repository secrets are set: TILLY_KEYSTORE_BASE64 and TILLY_KEYSTORE_PASSWORD
+#    (plus TILLY_KEY_ALIAS and TILLY_KEY_PASSWORD, if they differ from "tilly" and the keystore's password)
+#  - until then, the release waits as a private draft holding tilly-unsigned.apk. store/sign-release.sh signs that with
+#    the key, away from GitHub, and publishes it.
 
 on:
   push:
-    branches: [main]
+    branches: [main, android-check]   # android-check: try a change on Android without publishing the website
     tags: ['v*']
     paths-ignore: ['README.md', 'store/**', 'supabase/**', 'docs/**']
   release:
@@ -19,7 +21,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-${{ github.ref }}
@@ -27,6 +29,8 @@ concurrency:
 
 jobs:
   build:
+    # a release that already has its app (one just signed and published, say) needs nothing more
+    if: github.event_name != 'release' || !contains(join(github.event.release.assets.*.name, ' '), 'tilly.apk')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -52,73 +56,146 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/tilly.jks"
             echo "TILLY_KEYSTORE=$RUNNER_TEMP/tilly.jks" >> "$GITHUB_ENV"
-            echo "kind=permanent" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            # (a release, or a pushed version tag)
-            # no secrets yet: sign this release with a key that exists only for this run
-            pass=$(openssl rand -hex 24)
-            keytool -genkeypair -keystore "$RUNNER_TEMP/once.jks" -storetype PKCS12 -alias tilly -keyalg RSA -keysize 3072 \
-              -validity 10000 -dname "CN=Tilly, O=Tilly, C=US" -storepass "$pass" -keypass "$pass" -noprompt
-            echo "::add-mask::$pass"
-            { echo "TILLY_KEYSTORE=$RUNNER_TEMP/once.jks"; echo "TILLY_KEYSTORE_PASSWORD=$pass"; echo "TILLY_KEY_PASSWORD=$pass"; echo "TILLY_KEY_ALIAS=tilly"; } >> "$GITHUB_ENV"
-            echo "kind=once" >> "$GITHUB_OUTPUT"
-            echo "::warning::Signed with a one-time key because the signing secrets aren't set (see store/README.md)."
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "kind=none" >> "$GITHUB_OUTPUT"
+            echo "ready=no" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signing secrets, so the app is built unsigned (see store/README.md)."
           fi
 
       - name: Build the download app (Stripe)
         env:
+          READY: ${{ steps.key.outputs.ready }}
           SECRET_STORE_PASS: ${{ secrets.TILLY_KEYSTORE_PASSWORD }}
           SECRET_ALIAS: ${{ secrets.TILLY_KEY_ALIAS }}
           SECRET_KEY_PASS: ${{ secrets.TILLY_KEY_PASSWORD }}
         run: |
-          if [ "${{ steps.key.outputs.kind }}" = permanent ]; then
+          if [ "$READY" = yes ]; then
             export TILLY_KEYSTORE_PASSWORD="$SECRET_STORE_PASS" TILLY_KEY_ALIAS="${SECRET_ALIAS:-tilly}" TILLY_KEY_PASSWORD="${SECRET_KEY_PASS:-$SECRET_STORE_PASS}"
           fi
           npm run build
           npx cap sync android
-          (cd android && ./gradlew --no-daemon assembleRelease)
-          mkdir -p out
-          cp android/app/build/outputs/apk/release/*.apk out/tilly.apk
+          # the download, and a debug build of the same app so the check below can look inside it
+          (cd android && ./gradlew --no-daemon assembleRelease assembleDebug)
+          mkdir -p out test
+          if [ "$READY" = yes ]; then name=tilly.apk; else name=tilly-unsigned.apk; fi
+          cp android/app/build/outputs/apk/release/*.apk "out/$name"
+          cp android/app/build/outputs/apk/debug/*.apk test/tilly-debug.apk
 
       - name: Build the Google Play bundle (Play Billing)
         env:
+          READY: ${{ steps.key.outputs.ready }}
           SECRET_STORE_PASS: ${{ secrets.TILLY_KEYSTORE_PASSWORD }}
           SECRET_ALIAS: ${{ secrets.TILLY_KEY_ALIAS }}
           SECRET_KEY_PASS: ${{ secrets.TILLY_KEY_PASSWORD }}
         run: |
-          if [ "${{ steps.key.outputs.kind }}" = permanent ]; then
+          if [ "$READY" = yes ]; then
             export TILLY_KEYSTORE_PASSWORD="$SECRET_STORE_PASS" TILLY_KEY_ALIAS="${SECRET_ALIAS:-tilly}" TILLY_KEY_PASSWORD="${SECRET_KEY_PASS:-$SECRET_STORE_PASS}"
           fi
           TILLY_CHANNEL=play npm run build
           npx cap copy android
           (cd android && ./gradlew --no-daemon bundleRelease)
           cp android/app/build/outputs/bundle/release/*.aab out/tilly-play.aab
-          ls -l out
+          ls -l out test
 
       - uses: actions/upload-artifact@v4
         with:
           name: tilly-android
           path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tilly-test
+          path: test/
 
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+  try:
+    name: Try it on Android
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: tilly-android
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: tilly-test
+          path: test
+      - name: A copy that can be installed
+        run: |
+          # Android won't install an unsigned app. This key exists only on this machine, for this test.
+          if [ ! -f out/tilly.apk ]; then
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            keytool -genkeypair -keystore test.jks -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 -validity 2 \
+              -dname "CN=Test" -storepass testtest -keypass testtest -noprompt
+            "$tools/apksigner" sign --ks test.jks --ks-pass pass:testtest --out out/tilly.apk out/tilly-unsigned.apk
+          fi
+      - name: Let the emulator run at full speed
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node scripts/android-check/check.mjs out/tilly.apk test/tilly-debug.apk
+      - name: What it looked like
+        if: always()
+        run: |
+          # small copies in the log, for anyone who can read the log but not download the files
+          pip install --break-system-packages -q pillow || exit 0
+          python3 - <<'E'
+          import base64, glob, io, os
+          from PIL import Image
+          for f in sorted(glob.glob('shots/*.png')):
+              im = Image.open(f).convert('RGB'); im.thumbnail((360, 900)); b = io.BytesIO(); im.save(b, 'JPEG', quality=62)
+              t = base64.b64encode(b.getvalue()).decode(); print('SHOT', os.path.basename(f)[:-4], len(t))
+              for i in range(0, len(t), 3000): print('IMG', t[i:i + 3000])
+          E
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-screenshots
+          path: shots/
+          if-no-files-found: ignore
+
+  publish:
+    needs: [build, try]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: tilly-android
+          path: out
+      - name: Publish the release, or leave it as a draft to be signed
         env:
           GH_TOKEN: ${{ github.token }}
-          KIND: ${{ steps.key.outputs.kind }}
+          TAG: ${{ github.ref_name }}
         run: |
-          cp store/release-notes.md "$RUNNER_TEMP/notes.md"
-          files=(out/tilly.apk)
-          if [ "$KIND" = permanent ]; then
-            files+=(out/tilly-play.aab)
+          have=no; gh release view "$TAG" >/dev/null 2>&1 && have=yes
+          if [ -f out/tilly.apk ]; then
+            if [ $have = yes ]; then
+              gh release upload "$TAG" out/tilly.apk out/tilly-play.aab --clobber
+              gh release edit "$TAG" --notes-file store/release-notes.md --draft=false --latest
+            else
+              gh release create "$TAG" out/tilly.apk out/tilly-play.aab --title "Tilly ${TAG#v}" --notes-file store/release-notes.md --latest
+            fi
           else
-            printf '\n\n**Note:** this build is signed with a one-time key. If a later update won\x27t install over it, uninstall Tilly first and install the new version. Your receipts are saved in your account, so nothing is lost.\n' >> "$RUNNER_TEMP/notes.md"
-          fi
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            # a release published on GitHub: add the app to it
-            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
-          else
-            gh release create "$GITHUB_REF_NAME" "${files[@]}" --title "Tilly ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --latest
+            if [ $have = yes ]; then
+              gh release upload "$TAG" out/tilly-unsigned.apk --clobber
+            else
+              gh release create "$TAG" out/tilly-unsigned.apk --draft --title "Tilly ${TAG#v}" --notes-file store/release-notes.md
+            fi
+            echo "::notice::$TAG is waiting as a draft. Sign and publish it with store/sign-release.sh $TAG."
           fi

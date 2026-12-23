@@ -16,36 +16,35 @@ Apple Pay or a card, which US rules currently allow.)
 
 ## 1. Android releases on GitHub (no store account needed)
 
-Signed releases need your signing key in the repository's secrets, once:
+Every release is signed with Tilly's one permanent key. Android installs an update only when it's signed with the same
+key as the app it replaces, so keep `tilly-release.jks` and `tilly-github-secrets.txt` somewhere private and safe, like
+a password manager. If they're lost, the app can't be updated in place. Anyone who has them can sign apps as Tilly.
 
-1. Go to github.com/TANISHQ-IS-AWESOME/family-spending > Settings > Secrets and variables > Actions.
-2. Add these four secrets from the `tilly-github-secrets.txt` file Claude gave you:
-   `TILLY_KEYSTORE_BASE64`, `TILLY_KEYSTORE_PASSWORD`, `TILLY_KEY_ALIAS`, `TILLY_KEY_PASSWORD`.
-3. Keep that file and `tilly-release.jks` somewhere private and safe. Losing them means the Android app can't
-   be updated in place; sharing them lets someone else sign apps as Tilly.
-
-To publish a new version: raise `versionName` in `android/app/build.gradle` and `version` in `package.json`,
-update `store/release-notes.md`, commit, then push a tag:
-
-Then publish a release on GitHub (Releases > Draft a new release, with a new tag like `v2.3.1`), or push the tag:
+To publish a new version: raise `versionName` in `android/app/build.gradle` and `version` in `package.json`, update
+`store/release-notes.md`, commit, then push a tag:
 
 ```
-git tag v2.3.1 && git push origin v2.3.1
+git tag v3.0.0 && git push github v3.0.0
 ```
 
-Either way, the **Android app** workflow builds `tilly.apk` and `tilly-play.aab`, signs them and attaches them
-to the release.
-The website's download link always points at the newest release.
+The **Android app** workflow builds the app, then installs it on a real Android system (an emulator) and tries it: it has
+to open, draw Home, move around the menu, obey the Back button and scan a photo of three receipts. If anything fails,
+nothing is published. What happens next depends on where the key is:
 
-Without the secrets, a tagged release is signed with a one-time key: it installs, but the next release can't
-update it in place, and no Play bundle is attached.
+- **The key stays off GitHub (how it works now).** The release waits as a private draft with an unsigned app. On a computer
+  that has the key, run `sh store/sign-release.sh v3.0.0 tilly-release.jks password-file` to sign it and publish it.
+- **GitHub signs by itself.** Go to github.com/TANISHQ-IS-AWESOME/family-spending > Settings > Secrets and variables >
+  Actions, and add `TILLY_KEYSTORE_BASE64` and `TILLY_KEYSTORE_PASSWORD` from `tilly-github-secrets.txt`. From then on, a tag
+  is all it takes, and the release also gets `tilly-play.aab` for Google Play.
+
+The website's download link always points at the newest published release.
 
 ## 2. Google Play
 
 1. Create a Google Play developer account (one-time US$25) at play.google.com/console. New personal accounts
    must run a closed test with at least 12 testers for 14 days before they can publish to everyone.
 2. Create the app. Package name: `io.github.tanishqisawesome.tilly`.
-3. Upload `tilly-play.aab` from a release signed with your permanent key, and accept Play App Signing.
+3. Upload `tilly-play.aab` from a release (it needs the signing secrets on GitHub, above), and accept Play App Signing.
 4. Monetize > Subscriptions: create the subscription **`tilly_pro`** with two base plans:
    - **`monthly`**: auto-renewing, every 1 month, US$2.99
    - **`yearly`**: auto-renewing, every 1 year, US$24.99
