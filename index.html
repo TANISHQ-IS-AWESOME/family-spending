@@ -18,8 +18,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preload" href="fonts/imbue-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<script src="boot.js?v=202612221930"></script>
-<link rel="stylesheet" href="app.css?v=202612221930">
+<script src="boot.js?v=202612222125"></script>
+<link rel="stylesheet" href="app.css?v=202612222125">
 </head>
 <body>
 
@@ -208,39 +208,45 @@
   <main id="view" class="view"></main>
 
   <div class="side-scrim" id="side-scrim" hidden></div>
-  <nav class="side" id="side" aria-label="Sections">
+  <nav class="side" id="side" aria-label="Menu">
     <div class="side-head"><span class="brand"><span class="mark" aria-hidden="true"></span><span class="word">Tilly</span></span><button class="pro-chip pro-badge" id="pro-badge-side" type="button" hidden aria-label="Tilly Pro: see your plan">PRO</button><button class="x side-close" id="side-close" type="button" aria-label="Close menu">×</button></div>
     <button class="btn primary side-add" id="open-add-side" type="button"><span data-ic="camera"></span>Add receipt</button>
-    <div class="side-scroll">
-      <div class="side-group">
-        <button type="button" data-nav="home"><span data-ic="home"></span><span>Home</span></button>
-        <button type="button" data-nav="receipts"><span data-ic="receipt"></span><span>Receipts</span></button>
-        <button type="button" data-nav="returns"><span data-ic="calendar"></span><span>Returns &amp; warranties</span></button>
+    <div class="side-panels">
+      <div class="side-panel on" id="side-main">
+        <button type="button" data-nav="home"><span>Home</span></button>
+        <button type="button" data-nav="receipts"><span>Receipts</span></button>
+        <button type="button" data-nav="returns"><span>Returns &amp; warranties</span></button>
+        <button type="button" data-menu="plan" aria-expanded="false" aria-controls="side-plan"><span>Plan</span><span class="side-more" data-ic="chev"></span></button>
+        <button type="button" data-menu="insights" aria-expanded="false" aria-controls="side-insights"><span>Insights</span><span class="side-more" data-ic="chev"></span></button>
+        <button type="button" data-menu="settings" aria-expanded="false" aria-controls="side-settings"><span>Settings</span><span class="side-more" data-ic="chev"></span></button>
       </div>
-      <p class="side-label" id="side-plan">Plan</p>
-      <div class="side-group" role="group" aria-labelledby="side-plan">
-        <button type="button" data-nav="budgets"><span data-ic="target"></span><span>Budgets</span></button>
-        <button type="button" data-nav="goals"><span data-ic="flag"></span><span>Savings goals</span></button>
-        <button type="button" data-nav="subs"><span data-ic="repeat"></span><span>Subscriptions</span></button>
+      <div class="side-panel side-sub" id="side-plan" role="group" aria-labelledby="side-plan-t">
+        <button type="button" class="side-back" aria-label="Back to menu"><span data-ic="chev"></span>Menu</button>
+        <h2 id="side-plan-t">Plan</h2>
+        <button type="button" data-nav="budgets"><span>Budgets</span></button>
+        <button type="button" data-nav="goals"><span>Savings goals</span></button>
+        <button type="button" data-nav="subs"><span>Subscriptions</span></button>
       </div>
-      <p class="side-label" id="side-ins">Insights</p>
-      <div class="side-group" role="group" aria-labelledby="side-ins">
-        <button type="button" data-nav="save"><span data-ic="piggy"></span><span>Ways to save</span></button>
-        <button type="button" data-nav="spending"><span data-ic="insights"></span><span>Spending</span></button>
-        <button type="button" data-nav="categories"><span data-ic="tag"></span><span>Categories</span></button>
-        <button type="button" data-nav="stores"><span data-ic="store"></span><span>Stores &amp; prices</span></button>
-        <button type="button" data-nav="months"><span data-ic="calendar"></span><span>Months &amp; tax</span></button>
-        <button type="button" data-nav="badges"><span data-ic="flame"></span><span>Streaks &amp; badges</span></button>
+      <div class="side-panel side-sub" id="side-insights" role="group" aria-labelledby="side-insights-t">
+        <button type="button" class="side-back" aria-label="Back to menu"><span data-ic="chev"></span>Menu</button>
+        <h2 id="side-insights-t">Insights</h2>
+        <button type="button" data-nav="save"><span>Ways to save</span></button>
+        <button type="button" data-nav="spending"><span>Spending</span></button>
+        <button type="button" data-nav="categories"><span>Categories</span></button>
+        <button type="button" data-nav="stores"><span>Stores &amp; prices</span></button>
+        <button type="button" data-nav="months"><span>Months &amp; tax</span></button>
+        <button type="button" data-nav="badges"><span>Streaks &amp; badges</span></button>
       </div>
-      <p class="side-label" id="side-set">Settings</p>
-      <div class="side-group" role="group" aria-labelledby="side-set">
-        <button type="button" data-nav="profiles"><span data-ic="profiles"></span><span>Profiles</span></button>
-        <button type="button" data-nav="family"><span data-ic="family"></span><span>Family sharing</span></button>
-        <button type="button" data-nav="pro"><span data-ic="star"></span><span>Pro &amp; invites</span></button>
-        <button type="button" data-nav="prefs"><span data-ic="palette"></span><span>Preferences</span></button>
-        <button type="button" data-nav="data"><span data-ic="download"></span><span>Your data</span></button>
-        <button type="button" data-nav="account"><span data-ic="lock"></span><span>Account</span></button>
-        <button type="button" data-nav="help"><span data-ic="help"></span><span>Help &amp; support</span></button>
+      <div class="side-panel side-sub" id="side-settings" role="group" aria-labelledby="side-settings-t">
+        <button type="button" class="side-back" aria-label="Back to menu"><span data-ic="chev"></span>Menu</button>
+        <h2 id="side-settings-t">Settings</h2>
+        <button type="button" data-nav="profiles"><span>Profiles</span></button>
+        <button type="button" data-nav="family"><span>Family sharing</span></button>
+        <button type="button" data-nav="pro"><span>Pro &amp; invites</span></button>
+        <button type="button" data-nav="prefs"><span>Preferences</span></button>
+        <button type="button" data-nav="data"><span>Your data</span></button>
+        <button type="button" data-nav="account"><span>Account</span></button>
+        <button type="button" data-nav="help"><span>Help &amp; support</span></button>
       </div>
     </div>
   </nav>
@@ -491,11 +497,11 @@
     <div class="sheet-head"><h2 id="help-title">Help</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
     <button class="coach-ask" type="button" id="help-coach"><span class="coach-mark sm" data-ic="coach"></span><span><b>Ask Tilly Coach</b><small>Get an answer to any question about Tilly, or ideas for spending less.</small></span></button>
     <div class="faq">
-      <details><summary>Where is everything?</summary><p>Tap the menu button at the top left to see every page: Home and Receipts, then the parts of Plan, Insights and Settings, each on its own page. On a computer they're in the sidebar. Inside Plan, Insights and Settings, the buttons under the title switch between their pages.</p></details>
+      <details><summary>Where is everything?</summary><p>In the menu, from the button at the top left. Home, Receipts and Returns &amp; warranties open right away. Plan, Insights and Settings each open a menu of their own with their pages, and Menu at the top takes you back. On a computer, the menu is always on the left. On a phone, the buttons under a page's title also switch between the pages in its group.</p></details>
       <details><summary>How do I add a receipt?</summary><p>Tap Add receipt, pick whose it is, then take a photo or choose some. Tilly reads the store, date, items and tax, and checks that they add up to the printed total. Look over each line, fix anything it misread, and tap Add. You can also type the items yourself.</p></details>
       <details><summary>Can I scan more than one receipt at once?</summary><p>Yes. Lay them side by side in one photo with a little space between them, or choose several photos. Tilly finds each receipt and takes you through them one at a time, and you can skip any you don't want. For a long receipt, take one photo of the top half and one of the bottom, then choose both: Tilly joins them when they add up.</p></details>
       <details><summary>What is the seal on Home?</summary><p>It's drawn from what you spent that month. Each ring is a category, thicker when you spent more on it, and the edge has a petal for each day. Tap a ring or a petal to see its amount, or tap Who spent it to see a ring for each person. Every month has its own ink.</p></details>
-      <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly and gives ideas to spend less. Tap the chat button at the top of the screen. The first time, it asks whether it may answer with AI from Anthropic. If you allow it, your questions, and a summary of your totals only if you turn that on, are sent to Anthropic to write each reply. If you don't, it answers from the built-in Tilly guide and nothing is sent. Change this any time in Settings, under Your data. Chats aren't saved in Tilly.</p></details>
+      <details><summary>What is Tilly Coach?</summary><p>Tilly Coach answers questions about using Tilly and gives ideas to spend less. Tap the chat button at the top of the screen. The first time, it asks whether it may answer with AI. If you allow it, your questions, and a summary of your totals only if you turn that on, are sent to Groq, the company that runs the AI, to write each reply. If you don't, it answers from the built-in Tilly guide and nothing is sent. Change this any time in Settings, under Your data. Chats aren't saved in Tilly.</p></details>
       <details><summary>How do I share Tilly with my family?</summary><p>In Settings, under Family sharing, tap Create a family. You get a family code to send to everyone else. They make their own Tilly account, go to Settings, tap Join with a code and type it in. Then you all see and add to the same profiles, receipts, budgets, goals and subscriptions, each from your own phone. A family can have up to 6 people. The person who made it can remove people or make a new code.</p></details>
       <details><summary>How do I keep my account safe?</summary><p>Use a password you don't use anywhere else, keep your recovery code somewhere safe, and turn on 2-step sign-in in Settings, then Account. With it on, signing in also needs a 6-digit code from an authenticator app on your phone, so a stolen password isn't enough. Everything you store travels encrypted and is kept encrypted on our servers.</p></details>
       <details><summary>Are my receipt photos uploaded?</summary><p>No. Tilly reads receipts on your device. The photo never leaves it. Only the items you choose to add are saved to your account.</p></details>
@@ -569,7 +575,7 @@
       <li><span class="hl-ic" data-ic="seal"></span><div><strong>Every month mints its own seal</strong><span>The new Home draws an engraved seal from what you spent, like the ones on real money. Rings are categories, and the edge has a petal for each day. Tap any of them.</span></div></li>
       <li><span class="hl-ic" data-ic="palette"></span><div><strong>A new ink every month</strong><span>December is evergreen, January is midnight blue, and so on through the year. Pro can keep one ink for good.</span></div></li>
       <li><span class="hl-ic" data-ic="camera"></span><div><strong>A much better scanner</strong><span>Put several receipts in one photo, at any angle, or give a long one two photos. Tilly lights up each line as it reads and checks that it adds up to the printed total. All of it happens on your device.</span></div></li>
-      <li><span class="hl-ic" data-ic="receipt"></span><div><strong>Simpler everywhere</strong><span>Fewer boxes, bigger numbers, one clear thing on each page. Your receipts, profiles and settings are all as you left them.</span></div></li>
+      <li><span class="hl-ic" data-ic="receipt"></span><div><strong>Simpler everywhere</strong><span>Fewer boxes, bigger numbers, one clear thing on each page, and a short menu: six titles, and each group of pages has a menu of its own. Your receipts, profiles and settings are all as you left them.</span></div></li>
     </ul>
     <button class="btn primary" type="button" data-close>Got it</button>
   </div>
@@ -622,10 +628,10 @@
     </div>
     <div class="coach-consent" id="coach-consent" hidden>
       <h3>Answer with AI?</h3>
-      <p>Tilly Coach can write its answers with Claude, an AI made by Anthropic.</p>
+      <p>Tilly Coach can write its answers with an open AI model, run by a company called Groq.</p>
       <ul class="consent-list">
         <li><span data-ic="send"></span><span><b>What's sent:</b> the questions you type here, plus your spending totals only if you turn that on. Never photos or single receipts.</span></li>
-        <li><span data-ic="shield"></span><span><b>Who gets it:</b> Anthropic, to write each reply. It doesn't train its AI on it.</span></li>
+        <li><span data-ic="shield"></span><span><b>Who gets it:</b> Groq, to write each reply. It doesn't train AI on it.</span></li>
         <li><span data-ic="lock"></span><span><b>Nothing is sent</b> unless you allow it. Without AI, answers come from the Tilly guide on your device.</span></li>
       </ul>
       <button class="btn primary" type="button" id="coach-allow">Allow AI answers</button>
@@ -640,7 +646,7 @@
     </form>
     <div class="coach-foot">
       <label class="coach-share"><input type="checkbox" id="coach-share" aria-describedby="coach-share-what"><span>Use my spending summary for tips that fit me<small id="coach-share-what">Totals by month, person, category and store. Never photos or single receipts.</small></span></label>
-      <p class="fine" id="coach-fine">Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice.</p>
+      <p class="fine" id="coach-fine">Tilly Coach uses an open AI model run by Groq and can make mistakes. It doesn't give financial, tax or legal advice.</p>
     </div>
   </div>
 </div>
@@ -728,11 +734,11 @@
 </div>
 
 <!--tilly-channel-->
-<script src="vendor/capacitor.js?v=202612221930"></script>
-<script src="vendor/qrcode.js?v=202612221930"></script>
-<script src="vendor/supabase.js?v=202612221930"></script>
-<script src="scan.js?v=202612221930"></script>
-<script src="engrave.js?v=202612221930"></script>
-<script src="app.js?v=202612221930"></script>
+<script src="vendor/capacitor.js?v=202612222125"></script>
+<script src="vendor/qrcode.js?v=202612222125"></script>
+<script src="vendor/supabase.js?v=202612222125"></script>
+<script src="scan.js?v=202612222125"></script>
+<script src="engrave.js?v=202612222125"></script>
+<script src="app.js?v=202612222125"></script>
 </body>
 </html>

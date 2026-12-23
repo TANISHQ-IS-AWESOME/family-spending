@@ -3573,7 +3573,7 @@
   }
 
   // ---------- TILLY COACH ----------
-  // Answers come from Claude through the coach function when it's switched on and the person is signed in.
+  // Answers come from an open AI model, run by Groq, through the coach function when it's switched on and the person is signed in.
   // Otherwise (the demo, offline, or before the coach is set up) they come from the guide below.
   const COACH_ACTIONS = {
     add_receipt: ['Add a receipt', () => openAdd()], receipts: ['Open receipts', () => setTab('receipts')],
@@ -3600,6 +3600,7 @@
     [['currency', 'euro', 'pound', 'rupee', 'yen', 'dollar', 'exchange rate', 'convert'], 'Pick your currency in Settings > Preferences. Tilly converts amounts to it using current exchange rates.', 'prefs'],
     [['export', 'csv', 'json', 'backup', 'back up', 'download my data', 'pdf', 'report', 'print', 'spreadsheet', 'excel'], 'Settings > Your data lets you download everything as a spreadsheet (CSV) or a full backup (JSON). Pro adds a one-page monthly report you can save as a PDF on the website, from Insights > Months & tax or Settings > Your data.', 'data'],
     [['price tracker', 'tracker', 'unit price', 'per pound', 'per item', 'cheapest', 'compare prices', 'price went up', 'price'], 'The price tracker (Pro) follows what you pay for things you buy often, per item or per pound, and shows which store is cheapest. Open it from Insights > Stores & prices.', 'stores'],
+    [['menu', 'sidebar', 'side bar', 'where is everything', 'all the pages', 'all pages', 'find a page', 'find a setting', 'navigate', 'get around'], 'Tap the menu button at the top left (on a computer, the menu is always on the left). Home, Receipts and Returns & warranties open right away. Plan, Insights and Settings each open a menu of their own with their pages, and Menu at the top takes you back.', 'tour'],
     [['tour', 'tutorial', 'walkthrough', 'getting started', 'new here', 'show me around', 'how does tilly work', 'how does this work', 'learn'], 'Take the one-minute tour for a quick look around: it shows where everything is. You can start it any time from Settings > Help & support.', 'tour'],
     [['android', 'iphone', 'ipad', 'install', 'download the app', 'download', 'home screen', 'app store', 'google play', 'play store', 'apk', 'phone app'], 'On Android, download the app from Settings > Help & support > Get the app on the website. On iPhone and iPad, open Tilly in Safari, tap Share, then Add to Home Screen. On a computer, use Install in the Chrome or Edge address bar.', 'get_app'],
     [['offline', 'internet', 'sync', 'another device', 'other devices', 'phone and computer', 'computer', 'no connection'], 'Tilly works offline. Anything you add waits on your device and syncs when you\'re back online. Sign in on any device and your receipts are there.', null],
@@ -3646,20 +3647,23 @@
   let coachLog = [], coachBusy = false, coachOn = null, coachWaiting = null;
   const coachShareKey = () => 'tilly-coach-share-' + (userId() || mode);
   const coachShared = () => ls.get(coachShareKey()) === '1';
-  // Nothing goes to the AI until the person allows it (App Store guideline 5.1.2(i)): 'yes', 'no' or unset, per account.
+  // Nothing goes to the AI until the person allows it (App Store guideline 5.1.2(i)). Their answer is kept per account:
+  // 'no', or the company they said yes to. A yes to another company (an older Tilly stored 'yes') doesn't count, so they're asked again.
+  const COACH_AI = 'groq';
   const coachAiKey = () => 'tilly-coach-ai-' + (userId() || mode);
   const coachChoice = () => ls.get(coachAiKey());
   const coachReady = () => mode === 'remote' && coachOn === true && !!session && !session.offlineOnly && navigator.onLine;
-  const coachAi = () => coachReady() && coachChoice() === 'yes';
-  const coachAsk = () => coachReady() && coachChoice() !== 'yes' && coachChoice() !== 'no';
+  const coachYes = () => coachChoice() === COACH_AI;
+  const coachAi = () => coachReady() && coachYes();
+  const coachAsk = () => coachReady() && !coachYes() && coachChoice() !== 'no';
   function setCoachAi(on) {
-    ls.set(coachAiKey(), on ? 'yes' : 'no');
-    if (!on) ls.set(coachShareKey(), '0');
+    if (!on || !coachYes()) ls.set(coachShareKey(), '0'); // the summary needs a yes of its own, for whoever gets it
+    ls.set(coachAiKey(), on ? COACH_AI : 'no');
   }
   async function loadCoachConfig() {
     if (coachOn != null || mode !== 'remote') return;
     try {
-      const r = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'config' }) });
+      const r = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'config', ai: COACH_AI }) });
       if (r.ok) coachOn = !!(await r.json()).on;
     } catch { /* try again next time */ }
   }
@@ -3743,7 +3747,7 @@
     $('coach-share').checked = coachShared();
     $('coach-share').closest('.coach-share').hidden = !ai;
     $('coach-sub').textContent = ai ? 'Ask about Tilly or your money' : mode === 'remote' && coachOn && !navigator.onLine ? 'Offline: answers from the guide' : 'Answers from the Tilly guide';
-    $('coach-fine').textContent = ai ? "Tilly Coach uses AI from Anthropic and can make mistakes. It doesn't give financial, tax or legal advice."
+    $('coach-fine').textContent = ai ? "Tilly Coach uses an open AI model run by Groq and can make mistakes. It doesn't give financial, tax or legal advice."
       : coachReady() && coachChoice() === 'no' ? 'AI answers are off, so nothing you type is sent. Turn them on in Settings.' : "For anything the guide doesn't cover, contact support from Help.";
     $('coach-send').disabled = coachBusy;
   }
@@ -3797,7 +3801,7 @@
           else if (next && next.src === 'ai' && !next.err) history.push({ role: 'user', text: m.text }, { role: 'assistant', text: next.text });
         });
         const res = await fetch(COACH_FN, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-          body: JSON.stringify({ messages: history, summary: coachShared() ? spendingSummary() : '', where: STORE === 'stripe' ? (NATIVE ? 'stripe' : 'web') : STORE, tab: NAV_LABEL[navKey()] || tab }) });
+          body: JSON.stringify({ ai: COACH_AI, messages: history, summary: coachShared() ? spendingSummary() : '', where: STORE === 'stripe' ? (NATIVE ? 'stripe' : 'web') : STORE, tab: NAV_LABEL[navKey()] || tab }) });
         if (!res.ok) { const d = await res.json().catch(() => ({})); throw { code: d.error || 'server_error', limit: d.limit }; }
         const reader = res.body.getReader(), dec = new TextDecoder();
         let last = 0;
@@ -3847,13 +3851,13 @@
     { sel: ['.seal-box'], title: 'Your month, as a seal', text: 'It\u2019s drawn from what you spent. Each ring is a category and each petal on the edge is a day. Tap one to see its amount.' },
     { sel: ['#who-tabs'], title: 'A tab for each person', text: 'Tap a name to see only their spending on every screen. Everyone shows all of you together.' },
     { sel: ['#open-add', '#open-add-side'], title: 'Add a receipt', text: 'Snap a photo and Tilly reads the items and prices for you, right on your device. You can also type them in.' },
-    { sel: ['#open-menu'], title: 'Everything else is in the menu', text: 'Receipts, budgets, goals, subscriptions, insights and settings each have their own page. Tap here to get to any of them.' },
+    { sel: ['#open-menu'], title: 'Everything else is in the menu', text: 'Receipts, returns, plans, insights and settings are in here. A title with an arrow opens a menu of its own, with its pages.' },
     { sel: ['.side [data-nav="receipts"]'], title: 'Every receipt', text: 'Search, fix or delete any receipt. Each one keeps its store, items and tax.' },
-    { sel: ['.side [aria-labelledby="side-plan"]'], title: 'Plan ahead', text: 'Budgets, savings goals and subscriptions, each on its own page.' },
-    { sel: ['.side [aria-labelledby="side-ins"]'], title: 'Ways to save', text: 'See where your money went, with tips that show how much each change could save.' },
+    { sel: ['#side-main [data-menu="plan"]'], title: 'Plan ahead', text: 'Budgets, savings goals and subscriptions. A title with an arrow, like this one, opens a menu of its own, and Menu at the top takes you back.' },
+    { sel: ['#side-main [data-menu="insights"]'], title: 'Ways to save', text: 'See where your money went, with tips that show how much each change could save.' },
     { sel: ['.top .pill-select'], title: 'Any month', text: 'Look back at any month, or see all time. Every month has its own ink, so you always know where you are.' },
     { sel: ['#open-coach'], title: 'Ask Tilly Coach', text: 'Stuck or curious? Ask the coach anything about the app, or for ideas to spend less.' },
-    { sel: ['.side [aria-labelledby="side-set"]'], title: 'Settings', text: 'Profiles, family sharing, Pro, your data and your account. Help is at the bottom.' },
+    { sel: ['#side-main [data-menu="settings"]'], title: 'Settings', text: 'Profiles, family sharing, Pro, your data and your account. Help is at the bottom.' },
     { title: "You're all set", text: () => (tourAddFirst() ? 'Add your first receipt to get started. You can take this tour again from Help.' : 'You can take this tour again any time from Help.'), last: true },
   ];
   let tourSteps = [], tourAt = 0, tourTimers = [];
@@ -4060,8 +4064,9 @@
         setRowI('Full backup', 'Everything in your account in one file (JSON).', h('button', { class: 'btn ghost small', text: 'Download', onclick: exportJson })),
         setRowI(h('span', { class: 'lbl-pro' }, 'Monthly report', isPro() ? null : proChip('tiny')), NATIVE ? 'Open Tilly on the web to save a PDF report.' : 'A one-page PDF of the month you have open.', h('button', { class: 'btn ghost small', text: 'Make PDF', disabled: NATIVE || !purchases.length, onclick: printReport })),
         photoRow(),
-        mode === 'remote' ? setRowI('AI answers in Tilly Coach', coachChoice() === 'yes' ? "On: your questions go to Anthropic's AI to write answers. Turn it off and the coach answers from the Tilly guide and sends nothing." : "Off: the coach answers from the Tilly guide and sends nothing. Turn it on and your questions go to Anthropic's AI to write answers.",
-          segPick('AI answers in Tilly Coach', [['off', 'Off'], ['on', 'On']], coachChoice() === 'yes' ? 'on' : 'off', (k) => { setCoachAi(k === 'on'); render(); })) : null)];
+        // who gets the questions is said right here, not behind the i: switching this on is a yes too
+        mode === 'remote' ? setRow('AI answers in Tilly Coach', coachYes() ? 'Your questions go to Groq, the company that runs the AI. Off, the coach uses the Tilly guide and sends nothing.' : 'Turn this on and your questions go to Groq, the company that runs the AI. Until then, the coach uses the Tilly guide and sends nothing.',
+          segPick('AI answers in Tilly Coach', [['off', 'Off'], ['on', 'On']], coachYes() ? 'on' : 'off', (k) => { setCoachAi(k === 'on'); render(); })) : null)];
       if (mode === 'remote' && !imported && !(fam && fam.in_family && !fam.owner)) {
         const input = h('input', { class: 'input', type: 'password', placeholder: 'Family passcode', 'aria-label': 'Family passcode', autocomplete: 'off' });
         const status = h('p', { class: 'status', 'aria-live': 'polite' });
@@ -4133,6 +4138,7 @@
     renderMonthSelect();
     const nk = navKey();
     document.querySelectorAll('.side [data-nav]').forEach((b) => b.setAttribute('aria-current', b.dataset.nav === nk ? 'page' : 'false'));
+    document.querySelectorAll('.side [data-menu]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.menu === tab)));
     const view = $('view');
     const keepFocus = document.activeElement && document.activeElement.id === 'receipt-search';
     if (loadError && !loaded) { view.replaceChildren(h('div', { class: 'card empty' }, h('p', { text: "Couldn't load your receipts. Check your connection." }), h('button', { class: 'btn primary', style: { marginTop: '12px' }, text: 'Try again', onclick: refresh }))); return; }
@@ -4181,7 +4187,7 @@
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
     all[j].click();
   });
-  // section name -> [screen, part of it]. The sidebar lists every section; the screen draws only that part.
+  // section name -> [screen, part of it]. Every section has a button in the menu; the screen draws only that part.
   const NAV = {
     home: ['home'], receipts: ['receipts'], returns: ['returns'],
     budgets: ['plan', 'budgets'], goals: ['plan', 'goals'], subs: ['plan', 'subs'],
@@ -4205,6 +4211,7 @@
     if (screen !== 'receipts') query = '';
     if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
     closeMenu(false);
+    if (wideNav.matches) showMenu(menuOf(screen));
     render();
     if (changed) {
       window.scrollTo(0, 0);
@@ -4228,17 +4235,41 @@
   $('pro-badge').addEventListener('click', () => setTab('pro'));
   $('pro-badge-side').addEventListener('click', () => setTab('pro'));
 
-  // the sidebar: always there on wide screens, a drawer from the menu button on phones
+  // the menu: always there on wide screens, a drawer from the menu button on phones. It has two levels:
+  // the titles, and behind each title that has pages (Plan, Insights, Settings) a menu of its own.
   const wideNav = matchMedia('(min-width: 64rem)');
+  const menuOf = (screen) => ($('side-' + screen) ? screen : '');
+  let menuAt = '';   // which title's menu is showing; '' is the titles
+  function showMenu(name, still) {
+    const side = $('side');
+    menuAt = name;
+    if (still) side.classList.add('still');
+    side.querySelectorAll('.side-panel').forEach((el) => { const on = el.id === 'side-' + (name || 'main'); if (on && !el.classList.contains('on')) el.scrollTop = 0; el.classList.toggle('on', on); });
+    if (still) { void side.offsetWidth; side.classList.remove('still'); }
+  }
+  function menuInto(name) {
+    if (wideNav.matches) setTab(name); // there's room for the page beside its menu
+    showMenu(name);
+    const el = $('side-' + name);
+    (el.querySelector('[aria-current="page"]') || el.querySelector('[data-nav]')).focus();
+  }
+  function menuBack() {
+    const from = menuAt;
+    if (!from) return false;
+    showMenu('');
+    $('side-main').querySelector(`[data-menu="${from}"]`).focus();
+    return true;
+  }
   function openMenu() {
     if (wideNav.matches) return;
     const side = $('side');
+    showMenu('', true);
     side.classList.add('open'); $('side-scrim').hidden = false;
     document.documentElement.classList.add('side-open');
     $('open-menu').setAttribute('aria-expanded', 'true');
     for (const el of [document.querySelector('.top'), $('view'), $('open-add')]) if (el) el.inert = true;
-    const cur = side.querySelector('[aria-current="page"]') || side.querySelector('[data-nav]');
-    setTimeout(() => cur && cur.focus(), 30);
+    const cur = $('side-main').querySelector('[aria-current="page"], [aria-current="true"]') || $('side-main').querySelector('button');
+    setTimeout(() => cur.focus(), 30);
   }
   function closeMenu(refocus = true) {
     const side = $('side');
@@ -4249,11 +4280,13 @@
     for (const el of [document.querySelector('.top'), $('view'), $('open-add')]) if (el) el.inert = false;
     if (refocus) $('open-menu').focus();
   }
+  document.querySelectorAll('.side [data-menu]').forEach((b) => b.addEventListener('click', () => menuInto(b.dataset.menu)));
+  document.querySelectorAll('.side-back').forEach((b) => b.addEventListener('click', menuBack));
   $('open-menu').addEventListener('click', openMenu);
   $('side-close').addEventListener('click', () => closeMenu());
   $('side-scrim').addEventListener('click', () => closeMenu());
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('side').classList.contains('open')) closeMenu(); });
-  wideNav.addEventListener('change', () => closeMenu(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('side').classList.contains('open') && !menuBack()) closeMenu(); });
+  wideNav.addEventListener('change', () => { closeMenu(false); showMenu(wideNav.matches ? menuOf(tab) : '', true); });
   // a row of chips at the top of a screen, to move between its sections without the menu
   const SUBNAV = {
     plan: [['budgets', 'Budgets'], ['goals', 'Goals'], ['subs', 'Subscriptions']],
@@ -5043,7 +5076,7 @@
       if (openSheetEls().length) { closeTop(); return; }
       if (introOpen()) { closeIntro(); return; }
       if (story) { closeStory(); return; }
-      if ($('side').classList.contains('open')) { closeMenu(); return; }
+      if ($('side').classList.contains('open')) { if (!menuBack()) closeMenu(); return; }
       if (popEl) { closePop(); return; }
       if (!$('app').hidden && tab !== 'home') { setTab('home'); return; }
       AppPlugin.exitApp();

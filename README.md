@@ -1,6 +1,6 @@
 # Tilly
 
-Keep every receipt, see who spent what, and find ways to save. Scan a receipt, pick a profile, and Tilly keeps totals by month, category, store and day, with tax kept separate. Budgets, savings goals and subscriptions live under Plan, and Insights shows ways to save worked out from your own receipts. Every page is in the menu: a drawer from the button at the top left on phones, and a sidebar on wide screens.
+Keep every receipt, see who spent what, and find ways to save. Scan a receipt, pick a profile, and Tilly keeps totals by month, category, store and day, with tax kept separate. Budgets, savings goals and subscriptions live under Plan, and Insights shows ways to save worked out from your own receipts. Every page is in the menu, a drawer from the button at the top left on phones and a sidebar on wide screens: six titles, and behind Plan, Insights and Settings a menu of their own pages.
 
 - **Web app:** served by GitHub Pages straight from this folder (`index.html`, `app.css`, `app.js`, `engrave.js`, `scan.js`, `reader.js`, `fonts/`, `vendor/`).
 - **Phone app:** the same files, packaged with [Capacitor](https://capacitorjs.com) in `android/` and `ios/`.
@@ -122,17 +122,21 @@ Each call prints a new code like `TILLY-ABCD-EFGH-JKMN`. Only a hash of it is st
 ## Tilly Coach and the tour
 
 - **Tilly Coach** (the chat button in the header, and in Help) answers questions about using Tilly. With the person's OK ("Use my spending summary", off by default), it also sees a summary of their totals that the app builds on the device, and gives tips that fit their numbers. Chats live only in the app's memory.
-- Replies come from Claude through the `coach` edge function, which keeps the API key on the server, checks the signed-in user and streams the reply back. Free accounts can send 30 messages a day and Pro accounts 100 (`sp_coach_usage`, counted by `sp_coach_tick`). Its instructions, including everything the coach knows about Tilly, are in `supabase/functions/coach/index.ts`: update them when features change.
+- Replies come from an open AI model (OpenAI's gpt-oss, with a smaller gpt-oss and Qwen as backups) that [Groq](https://groq.com) runs for free, through the `coach` edge function, which keeps the API key on the server, checks the signed-in user and streams the reply back. Free accounts can send 20 messages a day and Pro accounts 50 (`sp_coach_usage`, counted by `sp_coach_tick`). Its instructions, including everything the coach knows about Tilly, are in `supabase/functions/coach/index.ts`: update them when features change.
+- Groq's free plan has daily and per-minute limits that everyone using Tilly shares, counted for each model. So the function sends only the parts of its guide that fit the question, and moves to the next model when one runs out. When all three are out, the app answers from its built-in guide and says the coach is busy.
 - Until the key is set, and in the demo or offline, the coach answers from a built-in guide in `app.js` (`COACH_GUIDE`), so it always works.
-- **AI only with permission.** The first time someone opens the coach, it asks whether it may answer with AI (App Store guideline 5.1.2(i)). Without a yes it uses the built-in guide and sends nothing. The answer is kept on the device per account, and can be changed in Settings > Your data.
+- **AI only with permission.** The first time someone opens the coach, it asks whether it may answer with AI (App Store guideline 5.1.2(i)). Without a yes it uses the built-in guide and sends nothing. The answer is kept on the device per account, with the name of the company it was given for, so changing the AI company asks everyone again. It can be changed in Settings > Your data.
 - **The intro** (four slides, before sign-in) shows the first time Tilly opens on a device, and from Help on the sign-in screen.
 - **The tour** runs once for a new account, right after the welcome screen, and any time from Help or Settings.
 
 ### Turn on the AI coach
 
-1. Make an account at [console.anthropic.com](https://console.anthropic.com), add billing, and create an API key.
-2. In Supabase, go to Edge Functions, then Secrets, and add `ANTHROPIC_API_KEY`.
-3. Optional: add `COACH_MODEL` to use a different Claude model (the default is `claude-haiku-5-5`, which is fast and inexpensive).
+It's free, and doesn't need a card.
+
+1. Make an account at [console.groq.com](https://console.groq.com) (Groq's terms ask for an adult, 18 or older) and create an API key at [console.groq.com/keys](https://console.groq.com/keys).
+2. In Supabase, go to Edge Functions, then [Secrets](https://supabase.com/dashboard/project/uvbadnjcisuzgypzqyub/functions/secrets), and add `GROQ_API_KEY`.
+3. Recommended: at [console.groq.com/settings/data-controls](https://console.groq.com/settings/data-controls), turn on Zero Data Retention, so Groq keeps nothing at all.
+4. Optional: add `COACH_MODEL` to choose other Groq models, one or several with commas, tried in order.
 
 The app picks it up by itself: the coach's subtitle changes from "Answers from the Tilly guide" to "Ask about Tilly or your money", and the spending summary switch appears.
 
